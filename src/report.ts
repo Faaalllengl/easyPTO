@@ -30,6 +30,12 @@ export type ConstructionReportSnapshot = {
     entries: Array<{ id: string; amount: number; happenedAt: string }>;
   }>;
 };
+export type AsphaltReportSnapshot = {
+  project: { id: string; name: string; routeStart: number; routeEnd: number };
+  routeLengthM: number; coveredLengthM: number; remainingLengthM: number; progressPercent: number; totalVolumeM3: number;
+  densityTM3: number | null; totalMassTonnes: number | null;
+  segments: Array<{ id: string; fromCentiPk: number; toCentiPk: number; widthM: number; endWidthM: number; segmentType: "constant" | "transition"; transitionSide: "both" | "left" | "right"; thicknessCm: number; volumeM3: number }>;
+};
 
 const pk = (centiPk: number) => (centiPk / 100).toFixed(2).replace(".", ",");
 const km = (centiPk: number) => centiPk / 1000;
@@ -40,6 +46,7 @@ const today = () => {
 const safeFilePart = (value: string) => value.replace(/[<>:"/\\|?*]/g, "_").replace(/[. ]+$/g, "").trim() || "Объект";
 const filenameBase = (snapshot: ReportSnapshot) => `${safeFilePart(snapshot.project.name)}_${today()}`;
 const constructionFilenameBase = (snapshot: ConstructionReportSnapshot) => `${safeFilePart(snapshot.project.name)}_строительство_${today()}`;
+const asphaltFilenameBase = (snapshot: AsphaltReportSnapshot) => `${safeFilePart(snapshot.project.name)}_асфальт_${today()}`;
 const constructionUnitLabel = (unit: ConstructionReportSnapshot["lines"][number]["unit"]) => ({
   pieces: "шт.", meters: "м", kilometers: "км", square_meters: "м²", cubic_meters: "м³", kilograms: "кг", tonnes: "т",
 }[unit]);
@@ -274,4 +281,119 @@ export async function exportConstructionWord(snapshot: ConstructionReportSnapsho
   });
   const blob = await Packer.toBlob(doc);
   return saveBytes(constructionFilenameBase(snapshot), "docx", new Uint8Array(await blob.arrayBuffer()));
+}
+
+export async function exportAsphaltExcel(snapshot: AsphaltReportSnapshot) {
+  const ExcelJS = (await import("exceljs")).default;
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "easyPTO";
+  workbook.created = new Date();
+  workbook.subject = `Укладка асфальта · ${snapshot.project.name}`;
+
+  const summary = workbook.addWorksheet("Сводка", { views: [{ state: "frozen", ySplit: 1 }] });
+  summary.columns = [{ width: 32 }, { width: 24 }];
+  summary.addRow(["easyPTO · Уложенное асфальтовое покрытие"]);
+  summary.mergeCells("A1:B1");
+  summary.getRow(1).font = { bold: true, size: 16, color: { argb: "FF21343B" } };
+  summary.addRows([
+    ["Объект", snapshot.project.name],
+    ["Маршрут, ПК", `${pk(snapshot.project.routeStart)} – ${pk(snapshot.project.routeEnd)}`],
+    ["Длина дороги, м", snapshot.routeLengthM],
+    ["Дата отчёта", today()],
+    ["Уложено, м", snapshot.coveredLengthM],
+    ["Осталось, м", snapshot.remainingLengthM],
+    ["Покрытие, %", snapshot.progressPercent],
+    ["Площадь покрытия, м²", snapshot.segments.reduce((total, segment) => total + (segment.toCentiPk - segment.fromCentiPk) * ((segment.widthM + segment.endWidthM) / 2), 0)],
+    ["Плотность асфальта, т/м³", snapshot.densityTM3 ?? "—"],
+    ["Уложено асфальта, м³", snapshot.totalVolumeM3],
+    ["Масса асфальта, т", snapshot.totalMassTonnes ?? "—"],
+    ["Количество отрезков", snapshot.segments.length],
+  ]);
+  summary.eachRow((row) => row.eachCell((cell) => { cell.alignment = { vertical: "top", wrapText: true }; }));
+  summary.getCell(4, 2).numFmt = "0.00";
+  summary.getCell(6, 2).numFmt = "0.0";
+  summary.getCell(7, 2).numFmt = "0.0";
+  summary.getCell(8, 2).numFmt = "0.0";
+  summary.getCell(9, 2).numFmt = "0.000";
+  summary.getCell(10, 2).numFmt = "0.000";
+  summary.getCell(11, 2).numFmt = "0.000";
+  summary.getCell(12, 2).numFmt = "0.000";
+
+  const segments = workbook.addWorksheet("Участки асфальта", { views: [{ state: "frozen", ySplit: 1 }] });
+  segments.columns = [
+    { header: "№", key: "index", width: 8 }, { header: "От, ПК", key: "from", width: 14 },
+    { header: "До, ПК", key: "to", width: 14 }, { header: "Длина, м", key: "length", width: 15 },
+    { header: "Ширина в начале, м", key: "widthStart", width: 18 }, { header: "Ширина в конце, м", key: "widthEnd", width: 18 },
+    { header: "Тип перехода", key: "type", width: 16 }, { header: "Сторона", key: "side", width: 16 },
+    { header: "Толщина, см", key: "thickness", width: 16 }, { header: "Площадь, м²", key: "area", width: 15 },
+    { header: "Объём, м³", key: "volume", width: 15 }, { header: "Масса, т", key: "mass", width: 15 },
+  ];
+  const header = segments.getRow(1);
+  header.font = { bold: true, color: { argb: "FFFFFFFF" } };
+  header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF315F59" } };
+  snapshot.segments.forEach((segment, index) => segments.addRow({
+    index: index + 1, from: segment.fromCentiPk / 100, to: segment.toCentiPk / 100,
+    length: segment.toCentiPk - segment.fromCentiPk, widthStart: segment.widthM, widthEnd: segment.endWidthM,
+    type: segment.segmentType === "transition" ? "Переход" : "Постоянная ширина",
+    side: segment.segmentType === "transition" ? (segment.transitionSide === "both" ? "Обе стороны" : segment.transitionSide === "left" ? "Левая сторона" : "Правая сторона") : "—",
+    thickness: segment.thicknessCm, area: (segment.toCentiPk - segment.fromCentiPk) * ((segment.widthM + segment.endWidthM) / 2), volume: segment.volumeM3,
+    mass: snapshot.densityTM3 === null ? "—" : segment.volumeM3 * snapshot.densityTM3,
+  }));
+  for (const key of ["from", "to", "length", "widthStart", "widthEnd", "thickness"]) segments.getColumn(key).numFmt = "0.00";
+  segments.getColumn("area").numFmt = "0.000";
+  segments.getColumn("volume").numFmt = "0.000";
+  segments.getColumn("mass").numFmt = "0.000";
+  segments.autoFilter = { from: "A1", to: "L1" };
+  const bytes = await workbook.xlsx.writeBuffer();
+  return saveBytes(asphaltFilenameBase(snapshot), "xlsx", new Uint8Array(bytes));
+}
+
+export async function exportAsphaltWord(snapshot: AsphaltReportSnapshot) {
+  const { BorderStyle, Document, HeadingLevel, Packer, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType } = await import("docx");
+  const cell = (text: string, header = false) => new TableCell({
+    children: [new Paragraph({ children: [new TextRun({ text, bold: header })] })],
+    shading: header ? { type: ShadingType.SOLID, color: "315F59" } : undefined,
+    margins: { top: 80, bottom: 80, left: 100, right: 100 },
+  });
+  const table = (headers: string[], rows: string[][]) => new Table({
+    rows: [new TableRow({ tableHeader: true, cantSplit: true, children: headers.map((item) => cell(item, true)) }),
+      ...rows.map((row) => new TableRow({ cantSplit: true, children: headers.map((_, index) => cell(row[index] ?? "—")) }))],
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: {
+      top: { style: BorderStyle.SINGLE, size: 3, color: "D7DFDF" }, bottom: { style: BorderStyle.SINGLE, size: 3, color: "D7DFDF" },
+      left: { style: BorderStyle.SINGLE, size: 3, color: "D7DFDF" }, right: { style: BorderStyle.SINGLE, size: 3, color: "D7DFDF" },
+      insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "E5EAEA" }, insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "E5EAEA" },
+    },
+  });
+  const children = [
+    new Paragraph({ text: "Отчёт по укладке асфальта", heading: HeadingLevel.TITLE }),
+    new Paragraph({ text: snapshot.project.name, heading: HeadingLevel.HEADING_1 }),
+    new Paragraph(`Маршрут: ПК ${pk(snapshot.project.routeStart)} – ${pk(snapshot.project.routeEnd)} · ${snapshot.routeLengthM.toLocaleString("ru-RU")} м`),
+    new Paragraph(`Дата формирования: ${new Date().toLocaleDateString("ru-RU")}`),
+    new Paragraph({ text: "Сводка", heading: HeadingLevel.HEADING_1 }),
+    table(["Показатель", "Значение"], [
+      ["Уложено", `${snapshot.coveredLengthM.toLocaleString("ru-RU")} м`],
+      ["Осталось", `${snapshot.remainingLengthM.toLocaleString("ru-RU")} м`],
+      ["Покрытие дороги", `${snapshot.progressPercent.toFixed(1).replace(".", ",")}%`],
+      ["Площадь покрытия", `${snapshot.segments.reduce((total, segment) => total + (segment.toCentiPk - segment.fromCentiPk) * ((segment.widthM + segment.endWidthM) / 2), 0).toLocaleString("ru-RU", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} м²`],
+      ["Плотность асфальта", snapshot.densityTM3 === null ? "не задана" : `${snapshot.densityTM3.toFixed(3).replace(".", ",")} т/м³`],
+      ["Уложено асфальта", `${snapshot.totalVolumeM3.toFixed(3).replace(".", ",")} м³`],
+      ["Масса асфальта", snapshot.totalMassTonnes === null ? "—" : `${snapshot.totalMassTonnes.toFixed(3).replace(".", ",")} т`],
+      ["Количество отрезков", String(snapshot.segments.length)],
+    ]),
+    new Paragraph({ text: "Участки асфальта", heading: HeadingLevel.HEADING_1 }),
+    table(["№", "От, ПК", "До, ПК", "Длина, м", "Ширина в начале, м", "Ширина в конце, м", "Тип / сторона", "Толщина, см", "Площадь, м²", "Объём, м³", "Масса, т"], snapshot.segments.map((segment, index) => [
+      String(index + 1), pk(segment.fromCentiPk), pk(segment.toCentiPk),
+      (segment.toCentiPk - segment.fromCentiPk).toLocaleString("ru-RU"),
+      segment.widthM.toFixed(2).replace(".", ","), segment.endWidthM.toFixed(2).replace(".", ","),
+      segment.segmentType === "transition" ? `Переход · ${segment.transitionSide === "both" ? "обе стороны" : segment.transitionSide === "left" ? "левая сторона" : "правая сторона"}` : "Постоянная ширина",
+      segment.thicknessCm.toFixed(2).replace(".", ","),
+      ((segment.toCentiPk - segment.fromCentiPk) * ((segment.widthM + segment.endWidthM) / 2)).toFixed(3).replace(".", ","), segment.volumeM3.toFixed(3).replace(".", ","),
+      snapshot.densityTM3 === null ? "—" : (segment.volumeM3 * snapshot.densityTM3).toFixed(3).replace(".", ","),
+    ])),
+  ];
+  if (!snapshot.segments.length) children.push(new Paragraph("Асфальтовых отрезков пока нет."));
+  const doc = new Document({ creator: "easyPTO", title: `Отчёт по укладке асфальта · ${snapshot.project.name}`, sections: [{ children }] });
+  const blob = await Packer.toBlob(doc);
+  return saveBytes(asphaltFilenameBase(snapshot), "docx", new Uint8Array(await blob.arrayBuffer()));
 }

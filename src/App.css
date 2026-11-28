@@ -706,11 +706,26 @@ h1 { margin-bottom: 0; font-size: 23px; font-weight: 600; letter-spacing: -.035e
 .report-summary small { color: #68767b; font-size: 8px; }
 .construction-report-summary { grid-template-columns: 1fr; }
 .construction-report-summary > div { border-right: 0; }
-.construction-report-table td:first-child { min-width: 0; }
+.asphalt-report-shell { width: min(1100px, 100%); }
+.asphalt-report-summary { grid-template-columns: repeat(6, 1fr); }
+.asphalt-report-summary > div { min-width: 0; }
+.asphalt-print-report { min-height: 297mm; }
+.asphalt-report-overview { margin-top: 12px; }
+.asphalt-report-route { padding: 8px 10px 10px; border: 1px solid #d5dedd; background: #f7faf9; }
+.asphalt-report-route-labels { display: flex; justify-content: space-between; margin-bottom: 5px; color: #536269; font-size: 7px; }
+.asphalt-report-track { position: relative; height: 15px; border: 1px solid #cfd9d7; background: repeating-linear-gradient(90deg, #f3f6f5 0, #f3f6f5 9%, #e5ecea 9%, #e5ecea 10%); }
+.asphalt-report-track > i { position: absolute; top: 0; bottom: 0; display: grid; min-width: 2px; place-items: center; overflow: hidden; border-right: 1px solid #27624d; background: #36a16e; color: #fff; font-size: 7px; font-style: normal; }
+.asphalt-report-segments { margin-top: 12px; }
+.asphalt-report-segments .report-segment-table { table-layout: fixed; }
+.asphalt-report-segments .report-segment-table th:nth-child(1) { width: 4%; }
+.asphalt-report-segments .report-segment-table th:nth-child(2), .asphalt-report-segments .report-segment-table th:nth-child(3) { width: 8%; }
+.asphalt-report-segments .report-segment-table th:nth-child(4), .asphalt-report-segments .report-segment-table th:nth-child(5), .asphalt-report-segments .report-segment-table th:nth-child(6) { width: 9%; }
+.asphalt-report-segments .report-segment-table th:nth-child(7) { width: 13%; }
+.asphalt-report-segments .report-segment-table th:nth-child(8) { width: 8%; }
+.asphalt-report-segments .report-segment-table th:nth-child(9), .asphalt-report-segments .report-segment-table th:nth-child(10), .asphalt-report-segments .report-segment-table th:nth-child(11) { width: 11%; }
+.asphalt-report-segments .report-segment-table td { overflow-wrap: anywhere; }
 .construction-report-track { margin-top: 3px; }
 .construction-report-track i { left: 0; background: var(--accent); }
-.construction-photo-dialog { width: min(440px, 100%); }
-.construction-photo-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; padding-top: 13px; border-top: 1px solid var(--line); }
 .construction-report-shell { width: min(1100px, 100%); }
 .construction-print-report { width: 210mm; min-height: 297mm; padding: 9mm; color: #20282b; font-size: 10pt; }
 .construction-report-header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; border-bottom: 2px solid #08745e; }
@@ -718,48 +733,28 @@ h1 { margin-bottom: 0; font-size: 23px; font-weight: 600; letter-spacing: -.035e
 .construction-report-meta { display: flex; flex-direction: column; gap: 2px; text-align: right; font-size: 9pt; }
 .construction-print-report > h1 { margin: 9px 0 0; font-size: 21pt; line-height: 1.15; }
 .construction-report-subtitle { margin: 2px 0 9px; font-size: 12pt; }
-.construction-report-overview { display: grid; grid-template-columns: 1fr; gap: 10px; min-height: 43mm; }
-.construction-report-overview.with-photo { grid-template-columns: 1.35fr 1fr; }
-.construction-report-object { display: flex; flex-direction: column; gap: 10px; padding: 12px 15px; border: 1px solid #a9c5cc; border-radius: 8px; background: #f7fafb; }
-.construction-report-object > div { display: grid; grid-template-columns: 34% 1fr; gap: 8px; }
-.construction-report-object > div span { color: #28363a; }
-.construction-report-object > div strong { font-weight: 650; }
-.construction-report-photo { width: 100%; height: 43mm; border: 1px solid #c7d8dc; border-radius: 8px; object-fit: cover; }
-.construction-report-progress, .construction-report-card { overflow: hidden; border: 1px solid #a9cbd4; border-radius: 8px; background: #fff; }
-.construction-report-progress { margin-top: 8px; }
-.construction-report-progress h2, .construction-report-card h2 { margin: 0; padding: 5px 10px; background: #e8f4f4; font-size: 11pt; }
-.construction-report-progress-body { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 7px 11px; }
-.construction-report-progress-body > strong { color: #08745e; font-size: 25pt; line-height: 1; }
-.construction-report-progress-body > strong small { font-size: 14pt; }
+.construction-report-overview { display: grid; grid-template-columns: 1fr; margin-top: 8px; }
+.construction-report-object { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 12px; padding: 8px 10px; border: 1px solid #c9d9dc; background: #f7fafb; }
+.construction-report-object > div { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.construction-report-object > div span { color: #52656b; font-size: 7.5pt; }
+.construction-report-object > div strong { overflow-wrap: anywhere; font-weight: 650; }
+.construction-report-progress { margin-top: 7px; border: 1px solid #c9d9dc; background: #fff; }
+.construction-report-progress-body { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 6px 10px; }
+.construction-report-progress-body > strong { color: #08745e; font-size: 20pt; line-height: 1; }
+.construction-report-progress-copy { display: grid; gap: 3px; }
+.construction-report-progress-copy > span { color: #52656b; font-size: 7.5pt; }
 .construction-report-progress-track { height: 10px; overflow: hidden; border-radius: 8px; background: #d4dfe3; }
 .construction-report-progress-track i { display: block; height: 100%; border-radius: inherit; background: #16a565; }
 .construction-report-progress-body > span { white-space: nowrap; font-size: 8pt; }
-.construction-report-charts { display: grid; grid-template-columns: 1fr; margin-top: 8px; }
-.construction-donut-layout { display: flex; min-height: 47mm; max-width: 120mm; align-items: center; justify-content: center; gap: 24px; margin: 0 auto; padding: 6px; }
-.construction-donut { position: relative; display: grid; width: 42mm; height: 42mm; flex: 0 0 auto; place-items: center; border-radius: 50%; }
-.construction-donut svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.construction-donut svg circle { fill: none; stroke-width: 16; }
-.construction-donut .construction-donut-remaining { stroke: #d2dbe0; }
-.construction-donut .construction-donut-completed { stroke: #11985b; stroke-linecap: butt; transform: rotate(-90deg); transform-origin: 60px 60px; }
-.construction-donut > div { display: flex; width: 28mm; height: 28mm; align-items: center; justify-content: center; flex-direction: column; border-radius: 50%; background: #fff; text-align: center; }
-.construction-donut strong { font-size: 17pt; }
-.construction-donut span { font-size: 8pt; }
-.construction-donut-legend { display: grid; gap: 8px; font-size: 8pt; }
-.construction-donut-legend > span { display: grid; grid-template-columns: 10px auto auto; align-items: center; gap: 5px; }
-.construction-donut-legend i { width: 9px; height: 9px; border-radius: 2px; background: #16a565; }
-.construction-donut-legend > span + span i { background: #cbd6db; }
-.construction-report-lines { margin-top: 8px; }
+.construction-report-lines { margin-top: 10px; }
+.construction-report-lines h2 { margin: 0 0 5px; color: #25383e; font-size: 11pt; font-weight: 650; break-after: avoid; }
 .construction-report-table { table-layout: fixed; }
 .construction-report-table th, .construction-report-table td { padding: 6px 7px; font-size: 9pt; }
-.construction-report-table th:nth-child(1) { width: 7%; }
-.construction-report-table th:nth-child(2) { width: 25%; }
+.construction-report-table th:nth-child(1) { width: 4%; }
+.construction-report-table th:nth-child(2) { width: 28%; }
 .construction-report-table th:nth-child(3) { width: 10%; }
 .construction-report-table th:nth-child(4), .construction-report-table th:nth-child(5), .construction-report-table th:nth-child(6) { width: 14%; }
 .construction-report-table th:nth-child(7) { width: 16%; }
-.construction-report-total { background: #edf7f7; font-weight: 650; }
-.construction-report-total td:first-child { text-align: left; }
-.construction-report-total td:last-child strong { color: #078447; }
-.construction-report-footer { display: flex; justify-content: space-between; margin-top: 10px; padding-top: 5px; border-top: 1px solid #08745e; font-size: 8pt; }
 .report-bridge { display: flex; align-items: baseline; gap: 9px; margin: -3px 0 10px; padding: 6px 8px; border: 1px solid #d9e1e0; background: #f7faf9; color: #475a60; font-size: 8px; }
 .report-bridge strong { color: #315f59; }
 .report-section { margin-top: 11px; }
@@ -768,6 +763,7 @@ h1 { margin-bottom: 0; font-size: 23px; font-weight: 600; letter-spacing: -.035e
 .report-layer-table th, .report-segment-table th { padding: 5px 6px; border: 1px solid #d5dedd; color: #405258; background: #f1f5f4; font-size: 7px; font-weight: 700; }
 .report-layer-table td, .report-segment-table td { padding: 5px 6px; border: 1px solid #e1e7e6; color: #34454b; font-size: 7.5px; vertical-align: middle; }
 .report-layer-table td:first-child { min-width: 125px; }
+.report-layer-table.construction-report-table td:first-child { min-width: 0; }
 .report-layer-table td small, .report-segment-table td small { display: block; margin-top: 2px; color: #6d7a7e; font-size: 6.5px; }
 .report-layer-title { display: flex; align-items: center; gap: 5px; font-weight: 650; }
 .report-layer-title i { width: 3px; height: 15px; flex: 0 0 auto; border-radius: 1px; }
@@ -1062,12 +1058,12 @@ h1 { margin-bottom: 0; font-size: 23px; font-weight: 600; letter-spacing: -.035e
   .construction-print-report { width: 100%; min-height: 0; padding: 0; box-shadow: none; font-size: 11pt; }
   .construction-print-report > h1 { font-size: 22pt; }
   .construction-report-meta { font-size: 10pt; }
-  .construction-report-header, .construction-report-overview, .construction-report-progress, .construction-report-charts, .construction-report-footer { break-inside: avoid; }
-  .construction-report-overview { min-height: 43mm; }
-  .construction-report-progress h2, .construction-report-card h2 { font-size: 12pt; }
-  .construction-report-progress-body > span, .construction-donut span { font-size: 10pt; }
-  .construction-donut strong { font-size: 19pt; }
+  .construction-report-header, .construction-report-overview, .construction-report-progress { break-inside: avoid; }
+  .construction-report-object { gap: 8px; padding: 6px 8px; }
+  .construction-report-progress-body { padding: 5px 8px; }
+  .construction-report-progress-body > span { font-size: 8pt; }
   .construction-report-lines { break-inside: auto; overflow: visible; }
+  .construction-report-lines .construction-report-table { break-inside: auto; }
   .construction-report-lines .construction-report-table { font-size: 10pt; }
   .construction-report-lines .construction-report-table th, .construction-report-lines .construction-report-table td { padding: 6px 7px; font-size: 10pt; }
   .construction-report-lines .construction-report-table thead { display: table-header-group; }
@@ -1200,7 +1196,40 @@ h1 { margin-bottom: 0; font-size: 23px; font-weight: 600; letter-spacing: -.035e
 .asphalt-overview-top strong { color: var(--ink); font-size: 13px; font-weight: 600; }
 .asphalt-overview-top strong small, .asphalt-stats small, .asphalt-segment-volume small { color: var(--muted); font-size: 10px; font-weight: 500; }
 .asphalt-overview-top > div:first-child strong span { padding: 0 6px; color: var(--muted); }
-.asphalt-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.asphalt-chart-panel { overflow: hidden; margin-bottom: 17px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+.asphalt-chart-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 16px 0; }
+.asphalt-chart-heading strong { color: var(--ink); font-size: 12px; font-weight: 600; }
+.asphalt-chart-heading > span { color: var(--muted); font-family: var(--data); font-size: 9px; }
+.asphalt-chart-wrap { position: relative; padding: 0 9px; }
+.asphalt-chart { display: block; width: 100%; height: clamp(245px, 27vw, 345px); overflow: visible; }
+.asphalt-chart-plot { fill: var(--canvas); }
+.asphalt-chart-grid { stroke: var(--line-strong); stroke-opacity: .6; stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.asphalt-chart-grid.zero { stroke: var(--muted-dark); stroke-opacity: .78; stroke-dasharray: none; }
+.asphalt-chart-axis { stroke: var(--muted-dark); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.asphalt-chart-tick { fill: var(--muted-dark); font-family: var(--sans); font-size: 11px; font-weight: 400; }
+.asphalt-chart-axis-label { fill: var(--ink-soft); font-family: var(--sans); font-size: 11px; font-weight: 400; }
+.asphalt-chart-segment { cursor: pointer; stroke: var(--accent-dark); stroke-width: 1.3; vector-effect: non-scaling-stroke; }
+.asphalt-chart-segment:hover, .asphalt-chart-segment:focus-visible { filter: brightness(1.12); stroke-width: 2.2; outline: none; }
+.asphalt-fill-start { stop-color: var(--accent); stop-opacity: .8; }
+.asphalt-fill-end { stop-color: var(--accent-dark); stop-opacity: .7; }
+.asphalt-hatch-base { fill: var(--canvas-deep); }
+.asphalt-hatch-line { stroke: var(--muted-dark); stroke-opacity: .26; stroke-width: 1.8; }
+.asphalt-chart-uncovered { fill: url(#asphalt-uncovered-hatch); stroke: var(--line); stroke-opacity: .2; }
+.asphalt-chart-label rect { fill: color-mix(in srgb, var(--canvas-deep) 88%, transparent); stroke: var(--accent); stroke-opacity: .62; }
+.asphalt-chart-label text { fill: var(--ink); font: 700 12px var(--data); text-anchor: middle; dominant-baseline: middle; }
+.asphalt-chart-tooltip { position: absolute; z-index: 2; top: 8px; right: 14px; max-width: min(420px, 76%); padding: 7px 10px; border: 1px solid var(--accent); border-radius: 4px; color: var(--ink); background: var(--canvas-deep); box-shadow: 0 4px 14px #0002; font: 10px/1.45 var(--data); }
+.asphalt-chart-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 0 15px 12px; color: var(--muted-dark); font-size: 9px; }
+.asphalt-chart-legend { display: flex; flex: none; flex-wrap: wrap; gap: 16px; }
+.asphalt-chart-legend > span { display: flex; align-items: center; gap: 6px; }
+.asphalt-chart-legend i { display: inline-block; width: 22px; height: 14px; border: 1px solid var(--accent-dark); border-radius: 3px; background: var(--accent); }
+.asphalt-chart-legend .asphalt-legend-hatch { border-color: var(--line-strong); background: repeating-linear-gradient(135deg, var(--canvas-deep) 0 5px, var(--canvas) 5px 10px); }
+.asphalt-density-setting { display: flex; align-items: center; gap: 14px; padding: 11px 17px; border-bottom: 1px solid var(--line); background: #f7faf9; }
+.asphalt-density-copy { display: flex; min-width: 260px; flex: 1; flex-direction: column; gap: 3px; }
+.asphalt-density-copy label { color: var(--ink-soft); font-size: 11px; font-weight: 600; }
+.asphalt-density-copy > span { color: var(--muted); font-size: 9px; }
+.asphalt-density-setting input { width: 160px; min-height: 34px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--ink); background: #fff; font-size: 12px; }
+.asphalt-density-setting input:focus { border-color: #70a89e; outline: 0; box-shadow: 0 0 0 2px #e4f0ee; }
+.asphalt-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
 .asphalt-stats > div { display: flex; min-height: 77px; flex-direction: column; justify-content: center; gap: 4px; padding: 11px 17px; border-right: 1px solid var(--line); }
 .asphalt-stats > div:last-child { border-right: 0; }
 .asphalt-stats > div > span, .asphalt-segment-volume > span { color: var(--muted); font-size: 9px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
@@ -1208,33 +1237,43 @@ h1 { margin-bottom: 0; font-size: 23px; font-weight: 600; letter-spacing: -.035e
 .asphalt-stats strong small { padding-left: 2px; }
 .asphalt-stats .asphalt-total-volume { background: var(--accent-pale); }
 .asphalt-stats .asphalt-total-volume strong { color: var(--accent-dark); font-size: 21px; }
-.asphalt-track-wrap { padding: 15px 18px 12px; }
-.asphalt-track-labels, .asphalt-track-caption { display: flex; justify-content: space-between; gap: 10px; color: var(--muted-dark); font-size: 9px; }
-.asphalt-track { position: relative; height: 30px; overflow: hidden; margin: 7px 0 5px; border: 1px solid var(--line-strong); border-radius: 3px; background: repeating-linear-gradient(135deg, #eef2f3 0 7px, #e7ecee 7px 14px); }
-.asphalt-track-centerline { position: absolute; z-index: 1; top: 50%; right: 0; left: 0; border-top: 1px dashed #b2bdc1; }
-.asphalt-track > i { position: absolute; z-index: 2; top: 3px; bottom: 3px; display: flex; min-width: 3px; align-items: center; justify-content: center; overflow: hidden; border: 1px solid #155f56; border-radius: 2px; color: white; background: var(--accent); font-size: 9px; font-style: normal; font-weight: 650; }
-.asphalt-track > i span { overflow: hidden; padding: 0 3px; text-overflow: clip; }
-.asphalt-track-caption { color: var(--muted); font-size: 9px; }
+.asphalt-stats .asphalt-total-area { background: #f5f8f7; }
+.asphalt-stats .asphalt-total-area strong { color: var(--ink); font-size: 19px; }
+.asphalt-stats .asphalt-total-mass { background: #f4f7f9; }
+.asphalt-stats .asphalt-total-mass strong { color: var(--ink); font-size: 19px; }
 .asphalt-editor { margin-bottom: 17px; padding: 16px 18px 12px; border: 1px solid #b9d1cc; border-radius: 6px; background: var(--paper); }
 .asphalt-editor .form-title { margin-bottom: 14px; }
 .asphalt-editor .form-title h2 { margin: 3px 0 4px; color: var(--ink); font-size: 16px; }
 .asphalt-editor .form-title p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
-.asphalt-form-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; }
-.asphalt-form-grid label { display: flex; min-width: 0; flex-direction: column; gap: 5px; color: var(--ink-soft); font-size: 10px; font-weight: 550; }
-.asphalt-form-grid input { width: 100%; min-height: 34px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--ink); background: #fff; font-size: 12px; }
-.asphalt-form-grid input:focus { border-color: #70a89e; outline: 0; box-shadow: 0 0 0 2px #e4f0ee; }
+.asphalt-form-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; gap: 11px; }
+.asphalt-form-grid > label, .asphalt-segment-type-field, .asphalt-segment-side-field { display: flex; min-width: 0; flex-direction: column; gap: 5px; color: var(--ink-soft); font-size: 10px; font-weight: 550; }
+.asphalt-form-grid input:not([type="radio"]), .asphalt-form-grid select { width: 100%; min-height: 34px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--ink); background: #fff; font-size: 12px; }
+.asphalt-form-grid input:not([type="radio"]):focus, .asphalt-form-grid select:focus { border-color: #70a89e; outline: 0; box-shadow: 0 0 0 2px #e4f0ee; }
+.asphalt-segment-type-field { grid-column: span 2; }
+.asphalt-segment-type-options, .asphalt-segment-side-options { display: grid; gap: 7px; }
+.asphalt-segment-type-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.asphalt-segment-side-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.asphalt-segment-type-options label, .asphalt-segment-side-options label { position: relative; display: block; min-width: 0; }
+.asphalt-segment-type-options input, .asphalt-segment-side-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.asphalt-segment-type-options label span, .asphalt-segment-side-options label span { display: grid; min-height: 34px; place-items: center; padding: 5px 7px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--muted-dark); background: var(--paper); text-align: center; cursor: pointer; }
+.asphalt-segment-type-options input:checked + span, .asphalt-segment-side-options input:checked + span { border-color: var(--accent); color: var(--accent-dark); background: var(--accent-pale); }
+.asphalt-segment-type-options input:focus-visible + span, .asphalt-segment-side-options input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.asphalt-segment-side-field { grid-column: span 3; }
+.asphalt-segment-side-field small, .asphalt-form-grid > label small { color: var(--muted); font-size: 9px; font-weight: 400; line-height: 1.4; }
+.asphalt-join-error { margin: 0 18px 9px; padding: 9px 11px; border: 1px solid #d8b96f; border-radius: 4px; color: #775720; background: #fff8e6; font-size: 11px; }
 .asphalt-editor .form-footer { margin-top: 12px; }
 .asphalt-segments-panel { margin-bottom: 14px; }
 .asphalt-segments-panel > .panel-heading { min-height: 62px; }
 .asphalt-segments-panel > .panel-heading p { margin: 4px 0 0; color: var(--muted); font-size: 10px; }
 .asphalt-segment-list { padding: 0 18px; }
-.asphalt-segment-card { display: grid; grid-template-columns: 31px minmax(180px, 1fr) minmax(125px, auto) auto; align-items: center; gap: 12px; min-height: 76px; border-bottom: 1px solid var(--line); }
+.asphalt-segment-card { display: grid; grid-template-columns: 31px minmax(180px, 1fr) minmax(340px, auto) auto; align-items: center; gap: 12px; min-height: 76px; border-bottom: 1px solid var(--line); }
 .asphalt-segment-card:last-child { border-bottom: 0; }
 .asphalt-segment-index { display: grid; width: 27px; height: 27px; place-items: center; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 10px; }
 .asphalt-segment-main { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
 .asphalt-segment-main > strong { overflow: hidden; color: var(--ink); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .asphalt-segment-main > strong span { padding: 0 4px; color: var(--muted); }
 .asphalt-segment-main > span { color: var(--muted-dark); font-size: 10px; }
+.asphalt-segment-measures { display: flex; align-items: center; gap: 18px; }
 .asphalt-segment-volume { display: flex; min-width: 110px; flex-direction: column; gap: 3px; }
 .asphalt-segment-volume strong { color: var(--accent-dark); font-size: 16px; font-weight: 600; white-space: nowrap; }
 .asphalt-segment-actions { display: flex; gap: 4px; }
@@ -1245,7 +1284,8 @@ h1 { margin-bottom: 0; font-size: 23px; font-weight: 600; letter-spacing: -.035e
 
 @media (max-width: 1040px) {
   .asphalt-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .asphalt-segment-card { grid-template-columns: 27px minmax(130px, 1fr) minmax(95px, auto) auto; gap: 8px; }
+  .asphalt-segment-card { grid-template-columns: 27px minmax(130px, 1fr) minmax(310px, auto) auto; gap: 8px; }
+  .asphalt-segment-measures { gap: 10px; }
 }
 
 @media (max-width: 760px) {
@@ -1254,30 +1294,43 @@ h1 { margin-bottom: 0; font-size: 23px; font-weight: 600; letter-spacing: -.035e
   .asphalt-page-heading .page-heading-actions { width: 100%; flex-wrap: wrap; justify-content: flex-end; padding-top: 0; }
   .asphalt-overview-top { align-items: flex-start; padding: 12px; }
   .asphalt-overview-top strong { font-size: 10px; }
+  .asphalt-density-setting { flex-wrap: wrap; gap: 8px; padding: 10px 11px; }
+  .asphalt-density-copy { min-width: 100%; }
+  .asphalt-density-setting input { flex: 1; width: auto; }
   .asphalt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .asphalt-stats > div { min-height: 66px; padding: 9px 11px; }
-  .asphalt-stats > div:nth-child(2) { border-right: 0; }
-  .asphalt-stats > div:nth-child(-n + 2) { border-bottom: 1px solid var(--line); }
+  .asphalt-stats > div:nth-child(even) { border-right: 0; }
+  .asphalt-stats > div:nth-child(-n + 4) { border-bottom: 1px solid var(--line); }
   .asphalt-stats strong, .asphalt-stats .asphalt-total-volume strong { font-size: 17px; }
-  .asphalt-track-wrap { padding: 12px 11px 10px; }
+  .asphalt-chart-heading { align-items: flex-start; flex-direction: column; gap: 4px; padding: 11px 12px 0; }
+  .asphalt-chart { height: 270px; }
+  .asphalt-chart-footer { align-items: flex-start; flex-direction: column; padding: 0 12px 10px; }
+  .asphalt-chart-footer > span { line-height: 1.45; }
   .asphalt-editor { padding: 14px 12px 10px; }
   .asphalt-form-grid { grid-template-columns: 1fr 1fr; gap: 9px; }
+  .asphalt-segment-type-field { grid-column: 1 / -1; }
+  .asphalt-segment-side-field { grid-column: 1 / -1; }
   .asphalt-segments-panel > .panel-heading { align-items: flex-start; padding: 11px 12px; }
   .asphalt-segments-panel > .panel-heading .compact-button { width: auto; padding: 0 8px; font-size: 10px; }
   .asphalt-segment-list { padding: 0 11px; }
   .asphalt-segment-card { grid-template-columns: 25px minmax(0, 1fr) auto; gap: 7px; padding: 10px 0; }
   .asphalt-segment-main { grid-column: 2; }
   .asphalt-segment-main > span { font-size: 9px; line-height: 1.45; }
-  .asphalt-segment-volume { grid-column: 2; grid-row: 2; }
-  .asphalt-segment-volume > span { display: none; }
+  .asphalt-segment-measures { grid-column: 2; grid-row: 2; gap: 10px; flex-wrap: wrap; }
+  .asphalt-segment-volume { min-width: 0; }
   .asphalt-segment-volume strong { font-size: 14px; }
   .asphalt-segment-actions { grid-column: 3; grid-row: 1 / span 2; flex-direction: column; }
 }
 
 :root[data-theme="dark"] .asphalt-overview-top { background: #242f34; }
+:root[data-theme="dark"] .asphalt-density-setting { border-color: var(--line); background: #242f34; }
+:root[data-theme="dark"] .asphalt-density-setting input { color: var(--ink); border-color: var(--line-strong); background: #1b252a; }
+:root[data-theme="dark"] .asphalt-density-setting input:focus { box-shadow: 0 0 0 2px #29433f; }
 :root[data-theme="dark"] .asphalt-track { border-color: #45545a; background: repeating-linear-gradient(135deg, #283338 0 7px, #303c41 7px 14px); }
 :root[data-theme="dark"] .asphalt-track-centerline { border-color: #65757b; }
 :root[data-theme="dark"] .asphalt-editor { border-color: #3e625b; background: #242f34; }
 :root[data-theme="dark"] .asphalt-form-grid input { color: var(--ink); border-color: var(--line-strong); background: #1b252a; }
 :root[data-theme="dark"] .asphalt-form-grid input:focus { box-shadow: 0 0 0 2px #29433f; }
 :root[data-theme="dark"] .asphalt-stats .asphalt-total-volume { background: #273a38; }
+:root[data-theme="dark"] .asphalt-stats .asphalt-total-area,
+:root[data-theme="dark"] .asphalt-stats .asphalt-total-mass { background: #242f34; }

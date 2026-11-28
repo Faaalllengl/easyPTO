@@ -140,7 +140,20 @@ fn parse_asphalt_interval(input: &AsphaltSegmentInput) -> Result<(CentiPk, Centi
         return Err("Конец отрезка должен быть больше начала".into());
     }
     validate_asphalt_measure(input.width_m, "Ширина дороги")?;
+    validate_asphalt_measure(input.end_width_m, "Ширина в конце")?;
     validate_asphalt_measure(input.thickness_cm, "Толщина слоя")?;
+    if !matches!(input.segment_type.as_str(), "constant" | "transition") {
+        return Err("Выберите постоянную ширину или переход".into());
+    }
+    if input.segment_type == "constant" && (input.width_m - input.end_width_m).abs() > 1e-7 {
+        return Err("Для постоянной ширины начальное и конечное значения должны совпадать".into());
+    }
+    if !matches!(input.transition_side.as_str(), "both" | "left" | "right") {
+        return Err("Выберите сторону изменения перехода".into());
+    }
+    if !matches!(input.alignment.as_str(), "auto" | "axis" | "top" | "bottom") {
+        return Err("Выберите выравнивание сегмента".into());
+    }
     Ok((from, to))
 }
 
@@ -202,10 +215,18 @@ pub fn load_asphalt_snapshot(connection: &Connection, project_id: &str) -> Resul
         .ok_or_else(|| "Объект не найден".to_string())?;
     let route_length_m = u64::try_from(project.route_end.0 - project.route_start.0)
         .map_err(|_| "Границы дороги заданы некорректно".to_string())?;
+    let density_t_m3: Option<f64> = connection
+        .query_row(
+            "SELECT asphalt_density_t_m3 FROM projects WHERE id = ?1",
+            [project_id],
+            |row| row.get(0),
+        )
+        .map_err(db_error)?;
     let segments = {
         let mut statement = connection
             .prepare(
-                "SELECT id, from_centi_pk, to_centi_pk, width_m, thickness_cm
+                "SELECT id, from_centi_pk, to_centi_pk, width_m, end_width_m,
+                        segment_type, transition_side, alignment, thickness_cm
                  FROM asphalt_segments WHERE project_id = ?1
                  ORDER BY from_centi_pk, to_centi_pk, id",
             )
@@ -215,15 +236,24 @@ pub fn load_asphalt_snapshot(connection: &Connection, project_id: &str) -> Resul
                 let from_centi_pk = CentiPk(row.get(1)?);
                 let to_centi_pk = CentiPk(row.get(2)?);
                 let width_m: f64 = row.get(3)?;
-                let thickness_cm: f64 = row.get(4)?;
+                let end_width_m: f64 = row.get(4)?;
+                let segment_type: String = row.get(5)?;
+                let transition_side: String = row.get(6)?;
+                let alignment: String = row.get(7)?;
+                let thickness_cm: f64 = row.get(8)?;
                 let length_m = (to_centi_pk.0 - from_centi_pk.0) as f64;
+                let average_width_m = (width_m + end_width_m) / 2.0;
                 Ok(AsphaltSegment {
                     id: row.get(0)?,
                     from_centi_pk,
                     to_centi_pk,
                     width_m,
+                    end_width_m,
+                    segment_type,
+                    transition_side,
+                    alignment,
                     thickness_cm,
-                    volume_m3: length_m * width_m * thickness_cm / 100.0,
+                    volume_m3: length_m * average_width_m * thickness_cm / 100.0,
                 })
             })
             .map_err(db_error)?
@@ -235,6 +265,7 @@ pub fn load_asphalt_snapshot(connection: &Connection, project_id: &str) -> Resul
         .map(|segment| (segment.to_centi_pk.0 - segment.from_centi_pk.0) as u64)
         .sum::<u64>();
     let total_volume_m3 = segments.iter().map(|segment| segment.volume_m3).sum();
+    let total_mass_tonnes = density_t_m3.map(|density| total_volume_m3 * density);
     Ok(AsphaltSnapshot {
         project,
         route_length_m,
@@ -246,8 +277,40 @@ pub fn load_asphalt_snapshot(connection: &Connection, project_id: &str) -> Resul
             covered_length_m as f64 * 100.0 / route_length_m as f64
         },
         total_volume_m3,
+        density_t_m3,
+        total_mass_tonnes,
         segments,
     })
+}
+
+pub fn set_asphalt_density(
+    connection: &mut Connection,
+    project_id: &str,
+    density_t_m3: Option<f64>,
+) -> Result<AsphaltSnapshot> {
+    if let Some(density) = density_t_m3 {
+        validate_asphalt_measure(density, "Плотность асфальта")?;
+    }
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(db_error)?;
+    let affected = transaction
+        .execute(
+            "UPDATE projects SET asphalt_density_t_m3 = ?1 WHERE id = ?2",
+            params![density_t_m3, project_id],
+        )
+        .map_err(db_error)?;
+    if affected == 0 {
+        return Err("Объект не найден".into());
+    }
+    let summary = density_t_m3.map_or_else(
+        || "Плотность асфальта для объекта не задана".to_string(),
+        |density| format!("Задана плотность асфальта объекта: {density:.3} т/м³"),
+    );
+    touch_project(&transaction, project_id, &summary)?;
+    let snapshot = load_asphalt_snapshot(&transaction, project_id)?;
+    transaction.commit().map_err(db_error)?;
+    Ok(snapshot)
 }
 
 pub fn create_asphalt_segment(
@@ -264,9 +327,10 @@ pub fn create_asphalt_segment(
     let now = timestamp();
     transaction
         .execute(
-            "INSERT INTO asphalt_segments (id, project_id, from_centi_pk, to_centi_pk, width_m, thickness_cm, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-            params![segment_id, project_id, from.0, to.0, input.width_m, input.thickness_cm, now],
+            "INSERT INTO asphalt_segments
+                (id, project_id, from_centi_pk, to_centi_pk, width_m, end_width_m, segment_type, transition_side, alignment, thickness_cm, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)",
+            params![segment_id, project_id, from.0, to.0, input.width_m, input.end_width_m, input.segment_type, input.transition_side, input.alignment, input.thickness_cm, now],
         )
         .map_err(db_error)?;
     touch_project(
@@ -276,7 +340,7 @@ pub fn create_asphalt_segment(
             "Добавлен асфальтовый участок {}–{} ПК, объём {:.3} м³",
             from.format_pk(),
             to.format_pk(),
-            (to.0 - from.0) as f64 * input.width_m * input.thickness_cm / 100.0
+            (to.0 - from.0) as f64 * (input.width_m + input.end_width_m) / 2.0 * input.thickness_cm / 100.0
         ),
     )?;
     let snapshot = load_asphalt_snapshot(&transaction, project_id)?;
@@ -307,9 +371,11 @@ pub fn update_asphalt_segment(
     validate_asphalt_interval_bounds(&transaction, project_id, Some(segment_id), from, to)?;
     transaction
         .execute(
-            "UPDATE asphalt_segments SET from_centi_pk = ?1, to_centi_pk = ?2, width_m = ?3, thickness_cm = ?4, updated_at = ?5
-             WHERE project_id = ?6 AND id = ?7",
-            params![from.0, to.0, input.width_m, input.thickness_cm, timestamp(), project_id, segment_id],
+            "UPDATE asphalt_segments
+             SET from_centi_pk = ?1, to_centi_pk = ?2, width_m = ?3, end_width_m = ?4,
+                 segment_type = ?5, transition_side = ?6, alignment = ?7, thickness_cm = ?8, updated_at = ?9
+             WHERE project_id = ?10 AND id = ?11",
+            params![from.0, to.0, input.width_m, input.end_width_m, input.segment_type, input.transition_side, input.alignment, input.thickness_cm, timestamp(), project_id, segment_id],
         )
         .map_err(db_error)?;
     touch_project(
@@ -319,7 +385,7 @@ pub fn update_asphalt_segment(
             "Изменён асфальтовый участок {}–{} ПК, объём {:.3} м³",
             from.format_pk(),
             to.format_pk(),
-            (to.0 - from.0) as f64 * input.width_m * input.thickness_cm / 100.0
+            (to.0 - from.0) as f64 * (input.width_m + input.end_width_m) / 2.0 * input.thickness_cm / 100.0
         ),
     )?;
     let snapshot = load_asphalt_snapshot(&transaction, project_id)?;
@@ -1870,6 +1936,10 @@ mod asphalt_tests {
             from_pk: from_pk.into(),
             to_pk: to_pk.into(),
             width_m,
+            end_width_m: width_m,
+            segment_type: "constant".into(),
+            transition_side: "both".into(),
+            alignment: "auto".into(),
             thickness_cm,
         }
     }
@@ -1989,7 +2059,7 @@ mod asphalt_tests {
         let version: i64 = connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read upgraded schema version");
-        assert_eq!(version, 6);
+        assert_eq!(version, 8);
         let snapshot = load_asphalt_snapshot(&connection, &project.project.id)
             .expect("load asphalt data for existing project");
         assert_eq!(snapshot.route_length_m, 200);

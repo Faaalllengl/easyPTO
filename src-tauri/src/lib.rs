@@ -21,8 +21,16 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (4, include_str!("../migrations/0004_project_address.sql")),
     (5, include_str!("../migrations/0005_construction_units.sql")),
     (6, include_str!("../migrations/0006_asphalt_segments.sql")),
+    (
+        7,
+        include_str!("../migrations/0007_project_asphalt_density.sql"),
+    ),
+    (
+        8,
+        include_str!("../migrations/0008_asphalt_segment_transitions.sql"),
+    ),
 ];
-const CURRENT_SCHEMA_VERSION: i64 = 6;
+const CURRENT_SCHEMA_VERSION: i64 = 8;
 
 struct AppState {
     connection: Mutex<Connection>,
@@ -756,6 +764,19 @@ fn update_asphalt_segment(
 }
 
 #[tauri::command]
+fn set_asphalt_density(
+    state: tauri::State<'_, AppState>,
+    project_id: String,
+    density_t_m3: Option<f64>,
+) -> Result<domain::AsphaltSnapshot, String> {
+    let mut connection = state
+        .connection
+        .lock()
+        .map_err(|_| "Database connection is unavailable".to_string())?;
+    repository::set_asphalt_density(&mut connection, &project_id, density_t_m3)
+}
+
+#[tauri::command]
 fn delete_asphalt_segment(
     state: tauri::State<'_, AppState>,
     project_id: String,
@@ -822,6 +843,7 @@ pub fn run() {
             get_asphalt_snapshot,
             create_asphalt_segment,
             update_asphalt_segment,
+            set_asphalt_density,
             delete_asphalt_segment
         ])
         .run(tauri::generate_context!())

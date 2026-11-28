@@ -392,7 +392,7 @@ export function ChatModule({ active, onUnreadChange, onOpen }: { active: boolean
         </aside>
         <section className="conversation-panel" aria-label={`Переписка: ${partnerName}`}>
           <header className="conversation-header"><span className="conversation-avatar large">{partnerName.slice(0, 1)}</span><div><h2 id="chat-title">{partnerName}</h2><span><i className={connected ? "status-online" : "status-offline"} />{connected ? "В сети" : "Подключаемся…"}</span></div><div className="header-thread-label"><ChatIcon />Личная переписка</div></header>
-          {error && <div className="chat-inline-error" role="alert"><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="Закрыть">×</button></div>}
+          {error && <div className="chat-inline-error" role="alert"><span>{error}</span><button type="button" onClick={() => { setError(""); playUISFX("uncheck"); }} aria-label="Закрыть">×</button></div>}
           <div className="message-scroll" ref={scrollRef}>
             {hasMore && <button className="load-older" type="button" onClick={() => void loadOlder()} disabled={loadingOlder}>{loadingOlder ? "Загружаем…" : "Загрузить предыдущие сообщения"}</button>}
             {loading ? <div className="chat-loading"><span /> Загружаем переписку…</div> : messages.length === 0 ? <div className="chat-empty"><div className="chat-empty-icon"><ChatIcon /></div><strong>Пока тихо</strong><span>Отправьте первое сообщение — оно появится здесь.</span></div> : days.map((group) => <div className="message-day" key={group.label}><div className="day-divider"><span>{group.label}</span></div>{group.messages.map((message) => {

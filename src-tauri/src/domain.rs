@@ -342,6 +342,10 @@ pub struct AsphaltSegment {
     pub from_centi_pk: CentiPk,
     pub to_centi_pk: CentiPk,
     pub width_m: f64,
+    pub end_width_m: f64,
+    pub segment_type: String,
+    pub transition_side: String,
+    pub alignment: String,
     pub thickness_cm: f64,
     pub volume_m3: f64,
 }
@@ -355,6 +359,8 @@ pub struct AsphaltSnapshot {
     pub remaining_length_m: u64,
     pub progress_percent: f64,
     pub total_volume_m3: f64,
+    pub density_t_m3: Option<f64>,
+    pub total_mass_tonnes: Option<f64>,
     pub segments: Vec<AsphaltSegment>,
 }
 
@@ -364,5 +370,9 @@ pub struct AsphaltSegmentInput {
     pub from_pk: String,
     pub to_pk: String,
     pub width_m: f64,
+    pub end_width_m: f64,
+    pub segment_type: String,
+    pub transition_side: String,
+    pub alignment: String,
     pub thickness_cm: f64,
 }

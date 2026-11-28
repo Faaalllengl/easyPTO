@@ -7,9 +7,11 @@ import easyPtoLogo from "./assets/easypto-logo.svg";
 import easyPtoLogoDark from "./assets/easypto-logo-dark.svg";
 import easyPtoMark from "./assets/easypto-mark.svg";
 import "./App.css";
-import { exportConstructionExcel, exportConstructionWord, exportExcel, exportWord, type ReportSnapshot } from "./report";
+import { exportAsphaltExcel, exportAsphaltWord, exportConstructionExcel, exportConstructionWord, exportExcel, exportWord, type AsphaltReportSnapshot, type ReportSnapshot } from "./report";
 import { ChatModule } from "./Chat";
 import { initializeUISFX, isUISFXEnabled, playUISFX, setUISFXEnabled, type CueName } from "./sfx";
+import { AsphaltCoordinateChart } from "./AsphaltCoordinateChart";
+import { asphaltSegmentAreaM2, asphaltSegmentWidthLabel, asphaltTransitionSideLabel, type AsphaltAlignment, type AsphaltSegmentType, type AsphaltTransitionSide } from "./asphaltModel";
 
 type DatabaseStatus = { schemaVersion: number; currentSchemaVersion: number };
 type ProjectListItem = {
@@ -86,11 +88,11 @@ type ConstructionLine = {
 };
 type ConstructionSnapshot = { project: ProjectListItem; lines: ConstructionLine[]; progressPercent: number };
 type ConstructionLineForm = { name: string; unit: ConstructionUnit; plannedAmount: string };
-type AsphaltSegment = { id: string; fromCentiPk: number; toCentiPk: number; widthM: number; thicknessCm: number; volumeM3: number };
-type AsphaltSnapshot = { project: ProjectListItem; routeLengthM: number; coveredLengthM: number; remainingLengthM: number; progressPercent: number; totalVolumeM3: number; segments: AsphaltSegment[] };
-type AsphaltSegmentForm = { fromPk: string; toPk: string; widthM: string; thicknessCm: string };
+type AsphaltSegment = { id: string; fromCentiPk: number; toCentiPk: number; widthM: number; endWidthM: number; segmentType: AsphaltSegmentType; transitionSide: AsphaltTransitionSide; alignment: AsphaltAlignment; thicknessCm: number; volumeM3: number };
+type AsphaltSnapshot = { project: ProjectListItem; routeLengthM: number; coveredLengthM: number; remainingLengthM: number; progressPercent: number; totalVolumeM3: number; densityTM3: number | null; totalMassTonnes: number | null; segments: AsphaltSegment[] };
+type AsphaltSegmentForm = { fromPk: string; toPk: string; segmentType: AsphaltSegmentType; widthM: string; endWidthM: string; thicknessCm: string; transitionSide: AsphaltTransitionSide; alignment: AsphaltAlignment };
 type ActiveModule = "layers" | "construction" | "asphalt" | "chat" | "settings";
-const emptyAsphaltSegmentForm = (): AsphaltSegmentForm => ({ fromPk: "", toPk: "", widthM: "", thicknessCm: "" });
+const emptyAsphaltSegmentForm = (): AsphaltSegmentForm => ({ fromPk: "", toPk: "", segmentType: "constant", widthM: "", endWidthM: "", thicknessCm: "", transitionSide: "both", alignment: "auto" });
 const getStartupModule = (): "layers" | "construction" => {
   try {
     return localStorage.getItem("easypto.startModule") === "construction" ? "construction" : "layers";
@@ -226,6 +228,7 @@ function App() {
   const [snapshot, setSnapshot] = useState<ProjectSnapshot | null>(null);
   const [constructionSnapshot, setConstructionSnapshot] = useState<ConstructionSnapshot | null>(null);
   const [asphaltSnapshot, setAsphaltSnapshot] = useState<AsphaltSnapshot | null>(null);
+  const [asphaltDensityInput, setAsphaltDensityInput] = useState("");
   const [activeModule, setActiveModule] = useState<ActiveModule>(getStartupModule);
   const [soundEnabled, setSoundEnabled] = useState(isUISFXEnabled);
   const chatReturnScrollTop = useRef(0);
@@ -256,6 +259,7 @@ function App() {
   const [asphaltEditorOpen, setAsphaltEditorOpen] = useState(false);
   const [editingAsphaltSegmentId, setEditingAsphaltSegmentId] = useState<string | null>(null);
   const [asphaltSegmentForm, setAsphaltSegmentForm] = useState<AsphaltSegmentForm>(emptyAsphaltSegmentForm);
+  const [asphaltReportOpen, setAsphaltReportOpen] = useState(false);
   const [constructionLineEditorOpen, setConstructionLineEditorOpen] = useState(false);
   const [constructionLineForm, setConstructionLineForm] = useState<ConstructionLineForm>({ name: "", unit: "meters", plannedAmount: "" });
   const [activeConstructionLineId, setActiveConstructionLineId] = useState<string | null>(null);
@@ -265,9 +269,6 @@ function App() {
   const [editingConstructionEntryId, setEditingConstructionEntryId] = useState<string | null>(null);
   const [constructionEntryAmount, setConstructionEntryAmount] = useState("");
   const [constructionReportOpen, setConstructionReportOpen] = useState(false);
-  const [constructionReportSetupOpen, setConstructionReportSetupOpen] = useState(false);
-  const [constructionReportPhoto, setConstructionReportPhoto] = useState<string | null>(null);
-  const constructionReportPhotoInput = useRef<HTMLInputElement>(null);
   const [constructionAddressEditing, setConstructionAddressEditing] = useState(false);
   const [constructionAddressDraft, setConstructionAddressDraft] = useState("");
   const [constructionGuideOpen, setConstructionGuideOpen] = useState(false);
@@ -625,6 +626,7 @@ function App() {
   useEffect(() => {
     if (!selectedProjectId) {
       setAsphaltSnapshot(null);
+      setAsphaltDensityInput("");
       setAsphaltLoading(false);
       return;
     }
@@ -636,17 +638,43 @@ function App() {
     setAsphaltSegmentForm(emptyAsphaltSegmentForm());
     setError(null);
     invoke<AsphaltSnapshot>("get_asphalt_snapshot", { projectId: selectedProjectId })
-      .then((result) => { if (alive) setAsphaltSnapshot(result); })
+      .then((result) => { if (alive) { setAsphaltSnapshot(result); setAsphaltDensityInput(result.densityTM3?.toString().replace(".", ",") ?? ""); } })
       .catch((reason: unknown) => { if (alive) setError(reason instanceof Error ? reason.message : String(reason)); })
       .finally(() => { if (alive) setAsphaltLoading(false); });
     return () => { alive = false; };
   }, [selectedProjectId, asphaltLoadAttempt]);
+
+  const saveAsphaltDensity = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selectedProjectId || !asphaltSnapshot) return;
+    const rawDensity = asphaltDensityInput.trim().replace(",", ".");
+    const densityTM3 = rawDensity === "" ? null : Number(rawDensity);
+    if (densityTM3 !== null && (!Number.isFinite(densityTM3) || densityTM3 <= 0 || densityTM3 > 1_000 || Math.abs(densityTM3 * 1_000 - Math.round(densityTM3 * 1_000)) > 1e-7)) {
+      setError("Плотность должна быть больше нуля и содержать не более трёх знаков после запятой.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await invoke<AsphaltSnapshot>("set_asphalt_density", { projectId: selectedProjectId, densityTM3 });
+      setAsphaltSnapshot(updated);
+      setAsphaltDensityInput(updated.densityTM3?.toString().replace(".", ",") ?? "");
+      showNotice(densityTM3 === null ? "Плотность асфальта для объекта очищена." : "Плотность асфальта сохранена для объекта.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const saveAsphaltSegment = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selectedProjectId || !asphaltSnapshot) return;
     const editing = editingAsphaltSegmentId !== null;
     const widthM = Number(asphaltSegmentForm.widthM.trim().replace(",", "."));
+    const endWidthM = asphaltSegmentForm.segmentType === "transition"
+      ? Number(asphaltSegmentForm.endWidthM.trim().replace(",", "."))
+      : widthM;
     const thicknessCm = Number(asphaltSegmentForm.thicknessCm.trim().replace(",", "."));
     const from = asCentiPk(asphaltSegmentForm.fromPk);
     const to = asCentiPk(asphaltSegmentForm.toPk);
@@ -654,14 +682,23 @@ function App() {
       setError("Укажите корректные пикеты: конец отрезка должен быть больше начала.");
       return;
     }
-    if (!Number.isFinite(widthM) || widthM <= 0 || !Number.isFinite(thicknessCm) || thicknessCm <= 0) {
+    if (!Number.isFinite(widthM) || widthM <= 0 || !Number.isFinite(endWidthM) || endWidthM <= 0 || !Number.isFinite(thicknessCm) || thicknessCm <= 0) {
       setError("Ширина и толщина должны быть больше нуля.");
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      const input = { fromPk: asphaltSegmentForm.fromPk, toPk: asphaltSegmentForm.toPk, widthM, thicknessCm };
+      const input = {
+        fromPk: asphaltSegmentForm.fromPk,
+        toPk: asphaltSegmentForm.toPk,
+        widthM,
+        endWidthM,
+        segmentType: asphaltSegmentForm.segmentType,
+        transitionSide: asphaltSegmentForm.transitionSide,
+        alignment: asphaltSegmentForm.alignment,
+        thicknessCm,
+      };
       const updated = editing
         ? await invoke<AsphaltSnapshot>("update_asphalt_segment", { projectId: selectedProjectId, segmentId: editingAsphaltSegmentId, input })
         : await invoke<AsphaltSnapshot>("create_asphalt_segment", { projectId: selectedProjectId, input });
@@ -683,7 +720,11 @@ function App() {
       fromPk: formatPk(segment.fromCentiPk),
       toPk: formatPk(segment.toCentiPk),
       widthM: String(segment.widthM).replace(".", ","),
+      endWidthM: String(segment.endWidthM).replace(".", ","),
       thicknessCm: String(segment.thicknessCm).replace(".", ","),
+      segmentType: segment.segmentType,
+      transitionSide: segment.transitionSide,
+      alignment: segment.alignment,
     });
     setAsphaltEditorOpen(true);
     playUISFX("expand");
@@ -1126,8 +1167,8 @@ function App() {
     playUISFX("expand");
   };
 
-  const closeLayerEditor = () => { setLayerEditorOpen(false); setError(null); };
-  const closeSegmentEditor = () => { setSegmentEditorOpen(false); setError(null); };
+  const closeLayerEditor = () => { setLayerEditorOpen(false); setError(null); playUISFX("cancel"); };
+  const closeSegmentEditor = () => { setSegmentEditorOpen(false); setError(null); playUISFX("cancel"); };
 
   const beginBridgeSettings = () => {
     const area = snapshot?.workAreas.find((item) => item.id === snapshot.bridgeAreaId);
@@ -1299,6 +1340,23 @@ function App() {
     }
   };
 
+  const canExportAsphaltSnapshot = () => Boolean(asphaltSnapshot && asphaltSnapshot.project.id === selectedProjectId && !saving && !error);
+  const runAsphaltExport = async (format: "excel" | "word") => {
+    if (!canExportAsphaltSnapshot() || !asphaltSnapshot) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const saved = format === "excel"
+        ? await exportAsphaltExcel(asphaltSnapshot as AsphaltReportSnapshot)
+        : await exportAsphaltWord(asphaltSnapshot as AsphaltReportSnapshot);
+      if (saved) showNotice(format === "excel" ? "Файл Excel сохранён." : "Файл Word сохранён.", "complete");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const constructionReportStartDate = useMemo(() => {
     const dates = constructionSnapshot?.lines.flatMap((line) => line.entries.map((entry) => entry.happenedAt.slice(0, 10))).sort();
     return dates?.[0] ?? dateToday();
@@ -1317,6 +1375,28 @@ function App() {
       ? `Удалить область «${target.area.name}» и связанные отрезки (${target.segmentCount})? Показатели будут пересчитаны.`
       : `Удалить рабочую область «${target.area.name}»?`;
   };
+
+  const asphaltAreaM2 = asphaltSnapshot?.segments.reduce(
+    (total, segment) => total + asphaltSegmentAreaM2(segment),
+    0,
+  ) ?? 0;
+  const asphaltJoinErrors = (() => {
+    const segments = [...(asphaltSnapshot?.segments ?? [])].sort((a, b) => a.fromCentiPk - b.fromCentiPk);
+    const errors: string[] = [];
+    for (let index = 1; index < segments.length; index += 1) {
+      const previous = segments[index - 1];
+      const next = segments[index];
+      if (previous.toCentiPk !== next.fromCentiPk) continue;
+      if (Math.abs(previous.endWidthM - next.widthM) > 1e-7) {
+        errors.push(`Стык ПК ${formatPk(previous.toCentiPk)}: конец предыдущего участка — ${formatNumber(previous.endWidthM, 1)} м, начало следующего — ${formatNumber(next.widthM, 1)} м. Укажите одинаковую ширину.`);
+      }
+    }
+    return errors;
+  })();
+  const asphaltDensityCandidate = asphaltDensityInput.trim().replace(",", ".");
+  const asphaltDensityValue = asphaltDensityCandidate === "" ? null : Number(asphaltDensityCandidate);
+  const asphaltDensityInputValid = asphaltDensityValue === null || (Number.isFinite(asphaltDensityValue) && asphaltDensityValue > 0 && asphaltDensityValue <= 1_000 && Math.abs(asphaltDensityValue * 1_000 - Math.round(asphaltDensityValue * 1_000)) <= 1e-7);
+  const asphaltDensityChanged = asphaltDensityInputValid && asphaltDensityValue !== (asphaltSnapshot?.densityTM3 ?? null);
 
   return (
     <div className={`application${activeModule === "chat" ? " chat-active" : ""}`}>
@@ -1362,11 +1442,11 @@ function App() {
         <main className="main-content" id="main-content" tabIndex={-1}>
           {activeModule === "settings" ? <>
             <div className="page-heading settings-page-heading"><div><div className="breadcrumb"><span>easyPTO</span><span className="crumb-separator">/</span><strong>Приложение</strong></div><h1>Настройки</h1><p>Параметры работы и данные easyPTO на этом устройстве.</p></div></div>
-            {error && <div className="inline-message error-message" role="alert"><InfoIcon />{error}<button type="button" onClick={() => setError(null)} aria-label="Закрыть сообщение">×</button></div>}
-            {notice && <div className="inline-message success-message" role="status"><CheckIcon />{notice}<button type="button" onClick={() => setNotice(null)} aria-label="Закрыть сообщение">×</button></div>}
+            {error && <div className="inline-message error-message" role="alert"><InfoIcon />{error}<button type="button" onClick={() => { setError(null); playUISFX("uncheck"); }} aria-label="Закрыть сообщение">×</button></div>}
+            {notice && <div className="inline-message success-message" role="status"><CheckIcon />{notice}<button type="button" onClick={() => { setNotice(null); playUISFX("uncheck"); }} aria-label="Закрыть сообщение">×</button></div>}
             <section className="settings-section" aria-labelledby="settings-appearance-title">
               <div className="settings-section-heading"><h2 id="settings-appearance-title">Внешний вид</h2><p>Настройте оформление интерфейса приложения.</p></div>
-              <label className="settings-row"><span><strong>Тема интерфейса</strong><small>Выбранная тема сохранится для следующих запусков.</small></span><select value={theme} onChange={(event) => setTheme(event.currentTarget.value as "light" | "dark")}><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
+              <label className="settings-row"><span><strong>Тема интерфейса</strong><small>Выбранная тема сохранится для следующих запусков.</small></span><select value={theme} onChange={(event) => { setTheme(event.currentTarget.value as "light" | "dark"); playUISFX("reaction"); }}><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
             </section>
             <section className="settings-section" aria-labelledby="settings-sound-title">
               <div className="settings-section-heading"><h2 id="settings-sound-title">Звуки интерфейса</h2><p>Короткие звуковые сигналы в спокойной палитре Zen.</p></div>
@@ -1374,7 +1454,7 @@ function App() {
             </section>
             <section className="settings-section" aria-labelledby="settings-workspace-title">
               <div className="settings-section-heading"><h2 id="settings-workspace-title">Рабочее место</h2><p>Выберите раздел, который будет открываться при следующем запуске.</p></div>
-              <label className="settings-row"><span><strong>Раздел при запуске</strong><small>Можно изменить в любой момент в боковом меню.</small></span><select value={startupModule} onChange={(event) => saveStartupModule(event.currentTarget.value as "layers" | "construction")}><option value="layers">Слои дорожной одежды</option><option value="construction">Строительство</option></select></label>
+              <label className="settings-row"><span><strong>Раздел при запуске</strong><small>Можно изменить в любой момент в боковом меню.</small></span><select value={startupModule} onChange={(event) => { saveStartupModule(event.currentTarget.value as "layers" | "construction"); playUISFX("select"); }}><option value="layers">Слои дорожной одежды</option><option value="construction">Строительство</option></select></label>
               <div className="settings-row"><span><strong>Обучение по строительству</strong><small>Кратко показывает, как вести линии работ и добавлять объёмы.</small></span><button className="quiet-button" type="button" onClick={() => { selectModule("construction"); openConstructionGuide(); }}>Открыть обучение</button></div>
             </section>
             <section className="settings-section" aria-labelledby="settings-data-title">
@@ -1401,15 +1481,15 @@ function App() {
                     <h1>Строительство автомобильной дороги</h1>
                     <div className="construction-object-name">
                       <div><span>ОБЪЕКТ</span><strong>{constructionSnapshot.project.name}</strong></div>
-                      <div><span>АДРЕС ОБЪЕКТА</span>{constructionAddressEditing ? <form className="construction-address-form" onSubmit={(event) => void saveConstructionAddress(event)}><input autoFocus maxLength={240} value={constructionAddressDraft} onChange={(event) => setConstructionAddressDraft(event.currentTarget.value)} placeholder="Введите адрес объекта" /><button className="compact-button active-action" type="submit" disabled={saving}>Сохранить</button><button className="compact-button" type="button" onClick={() => setConstructionAddressEditing(false)} disabled={saving}>Отмена</button></form> : <button className="construction-address-value" type="button" onClick={() => { setConstructionAddressDraft(constructionSnapshot.project.address); setConstructionAddressEditing(true); }}><strong>{constructionSnapshot.project.address || "Добавить адрес"}</strong><EditIcon /></button>}</div>
+                      <div><span>АДРЕС ОБЪЕКТА</span>{constructionAddressEditing ? <form className="construction-address-form" onSubmit={(event) => void saveConstructionAddress(event)}><input autoFocus maxLength={240} value={constructionAddressDraft} onChange={(event) => setConstructionAddressDraft(event.currentTarget.value)} placeholder="Введите адрес объекта" /><button className="compact-button active-action" type="submit" disabled={saving}>Сохранить</button><button className="compact-button" type="button" onClick={() => { setConstructionAddressEditing(false); playUISFX("cancel"); }} disabled={saving}>Отмена</button></form> : <button className="construction-address-value" type="button" onClick={() => { setConstructionAddressDraft(constructionSnapshot.project.address); setConstructionAddressEditing(true); playUISFX("double-click"); }}><strong>{constructionSnapshot.project.address || "Добавить адрес"}</strong><EditIcon /></button>}</div>
                       <button className="construction-guide-link" type="button" onClick={openConstructionGuide}><HelpIcon /> Обучение</button>
                     </div>
                   </div>
-                  <div className="page-heading-actions"><button className="report-button construction-report-button" type="button" onClick={() => setConstructionReportSetupOpen(true)} disabled={!constructionSnapshot || saving} title="Предпросмотр и печать PDF-отчёта"><DocumentIcon /><span>Отчёт</span></button><details className="export-menu" onClick={(event) => { if ((event.target as HTMLElement).closest("button")) event.currentTarget.open = false; }}><summary><ExportIcon /> Экспорт</summary><div><button type="button" onClick={() => runConstructionExport("excel")} disabled={!canExportConstructionSnapshot()}>Excel (.xlsx)</button><button type="button" onClick={() => runConstructionExport("word")} disabled={!canExportConstructionSnapshot()}>Word (.docx)</button></div></details><button className="quiet-button" type="button" onClick={openHistory}>История и копии</button><details className="project-actions"><summary aria-label="Действия с объектом">•••</summary><div><button type="button" onClick={renameSelectedProject}>Переименовать объект</button><button type="button" onClick={removeSelectedProject} disabled={projects.length <= 1}>Удалить объект</button></div></details></div>
+                  <div className="page-heading-actions"><button className="report-button construction-report-button" type="button" onClick={() => { setConstructionReportOpen(true); playUISFX("press"); }} disabled={!constructionSnapshot || saving} title="Предпросмотр и печать PDF-отчёта"><DocumentIcon /><span>Отчёт</span></button><details className="export-menu" onClick={(event) => { if ((event.target as HTMLElement).closest("button")) event.currentTarget.open = false; }}><summary><ExportIcon /> Экспорт</summary><div><button type="button" onClick={() => runConstructionExport("excel")} disabled={!canExportConstructionSnapshot()}>Excel (.xlsx)</button><button type="button" onClick={() => runConstructionExport("word")} disabled={!canExportConstructionSnapshot()}>Word (.docx)</button></div></details><button className="quiet-button" type="button" onClick={openHistory}>История и копии</button><details className="project-actions"><summary aria-label="Действия с объектом">•••</summary><div><button type="button" onClick={renameSelectedProject}>Переименовать объект</button><button type="button" onClick={removeSelectedProject} disabled={projects.length <= 1}>Удалить объект</button></div></details></div>
                 </div>
 
-                {error && <div className="inline-message error-message" role="alert"><InfoIcon />{error}<button type="button" onClick={() => setError(null)} aria-label="Закрыть сообщение">×</button></div>}
-                {notice && <div className="inline-message success-message" role="status"><CheckIcon />{notice}<button type="button" onClick={() => setNotice(null)} aria-label="Закрыть сообщение">×</button></div>}
+                {error && <div className="inline-message error-message" role="alert"><InfoIcon />{error}<button type="button" onClick={() => { setError(null); playUISFX("uncheck"); }} aria-label="Закрыть сообщение">×</button></div>}
+                {notice && <div className="inline-message success-message" role="status"><CheckIcon />{notice}<button type="button" onClick={() => { setNotice(null); playUISFX("uncheck"); }} aria-label="Закрыть сообщение">×</button></div>}
 
                 <section className="construction-summary" aria-label="Общий прогресс объекта">
                   <div className="construction-summary-copy"><h2>Общий прогресс по объекту</h2><p>Среднее значение процентов выполнения всех линий данных</p></div>
@@ -1419,14 +1499,14 @@ function App() {
                 </section>
 
                 <section className="construction-panel" aria-labelledby="construction-lines-title">
-                  <div className="panel-heading"><div><h2 id="construction-lines-title">Линии данных</h2></div>{!constructionLineEditorOpen && <button className="compact-button active-action" type="button" onClick={() => setConstructionLineEditorOpen(true)}><PlusIcon /> Добавить линию</button>}</div>
+                <div className="panel-heading"><div><h2 id="construction-lines-title">Линии данных</h2></div>{!constructionLineEditorOpen && <button className="compact-button active-action" type="button" onClick={() => { setConstructionLineEditorOpen(true); playUISFX("expand"); }}><PlusIcon /> Добавить линию</button>}</div>
                   {constructionLineEditorOpen && <form className="construction-editor" onSubmit={saveConstructionLine}>
                     <div className="construction-form-grid">
                       <label>Название линии<input autoFocus required maxLength={160} value={constructionLineForm.name} onChange={(event) => setConstructionLineForm({ ...constructionLineForm, name: event.currentTarget.value })} placeholder="Например, установка дорожных знаков" /></label>
                       <label>Единица измерения<select value={constructionLineForm.unit} onChange={(event) => setConstructionLineForm({ ...constructionLineForm, unit: event.currentTarget.value as ConstructionUnit })}>{Object.entries(constructionUnits).map(([value, unit]) => <option key={value} value={value}>{unit.label}</option>)}</select></label>
                       <label>Плановый {unitMeta(constructionLineForm.unit).quantity}, {unitMeta(constructionLineForm.unit).short}<input required type="number" min={unitMeta(constructionLineForm.unit).precision ? 10 ** -unitMeta(constructionLineForm.unit).precision : "1"} step={unitMeta(constructionLineForm.unit).precision ? 10 ** -unitMeta(constructionLineForm.unit).precision : "1"} inputMode="decimal" value={constructionLineForm.plannedAmount} onChange={(event) => setConstructionLineForm({ ...constructionLineForm, plannedAmount: event.currentTarget.value })} /></label>
                     </div>
-                    <div className="form-footer"><span className="form-hint">Фактические объёмы добавляются в эту линию по мере выполнения работ.</span><div><button className="quiet-button" type="button" onClick={() => setConstructionLineEditorOpen(false)}>Отмена</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "Сохранение…" : "Создать линию"}</button></div></div>
+                    <div className="form-footer"><span className="form-hint">Фактические объёмы добавляются в эту линию по мере выполнения работ.</span><div><button className="quiet-button" type="button" onClick={() => { setConstructionLineEditorOpen(false); playUISFX("cancel"); }}>Отмена</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "Сохранение…" : "Создать линию"}</button></div></div>
                   </form>}
                   {constructionSnapshot.lines.length ? <div className="construction-list">{constructionSnapshot.lines.map((line, index) => {
                     const expanded = activeConstructionLineId === line.id;
@@ -1439,13 +1519,13 @@ function App() {
                           <strong className="construction-line-percent">{roundedPercent(line.progressPercent)}%</strong>
                           <span className="construction-line-chevron" aria-hidden="true"><ChevronIcon expanded={expanded} /></span>
                         </button>
-                        <button className="construction-edit-button" type="button" onClick={() => { setActiveConstructionLineId(line.id); setEditingConstructionLineId(line.id); setConstructionLineName(line.name); }} aria-label={`Изменить название линии ${line.name}`} disabled={saving}><EditIcon /></button>
+                        <button className="construction-edit-button" type="button" onClick={() => { setActiveConstructionLineId(line.id); setEditingConstructionLineId(line.id); setConstructionLineName(line.name); playUISFX("expand"); }} aria-label={`Изменить название линии ${line.name}`} disabled={saving}><EditIcon /></button>
                         <button className="construction-delete-button" type="button" onClick={(event) => { event.stopPropagation(); removeConstructionLine(line); }} aria-label={`Удалить линию ${line.name}`} disabled={saving}><TrashIcon /></button>
                       </div>
                       {expanded && <div className="construction-line-details">
                         {editingConstructionLineId === line.id && <form className="construction-rename-form" onSubmit={(event) => void saveConstructionLineName(event, line)}>
                           <label>Название линии<input required maxLength={160} value={constructionLineName} onChange={(event) => setConstructionLineName(event.currentTarget.value)} /></label>
-                          <div><button className="quiet-button" type="button" onClick={() => setEditingConstructionLineId(null)}>Отмена</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "Сохранение…" : "Сохранить название"}</button></div>
+                          <div><button className="quiet-button" type="button" onClick={() => { setEditingConstructionLineId(null); playUISFX("cancel"); }}>Отмена</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "Сохранение…" : "Сохранить название"}</button></div>
                         </form>}
                         <form className="construction-progress-form" onSubmit={(event) => { event.preventDefault(); void addConstructionProgress(line); }}>
                           <label>Добавить выполненный объём, {unitShort}<input required type="number" min={precision ? 10 ** -precision : "1"} step={precision ? 10 ** -precision : "1"} inputMode="decimal" value={constructionProgressAmount} onChange={(event) => setConstructionProgressAmount(event.currentTarget.value)} /></label>
@@ -1454,15 +1534,15 @@ function App() {
                         <div className="construction-history"><strong>Записи выполнения · {line.entries.length}</strong>{line.entries.length ? <ol>{line.entries.map((entry) => <li key={entry.id}>
                           {editingConstructionEntryId === entry.id ? <form className="construction-entry-edit" onSubmit={(event) => void saveConstructionEntry(event, line, entry)}>
                             <label><span className="visually-hidden">Исправить объём, {unitShort}</span><input required type="number" min={precision ? 10 ** -precision : "1"} step={precision ? 10 ** -precision : "1"} inputMode="decimal" value={constructionEntryAmount} onChange={(event) => setConstructionEntryAmount(event.currentTarget.value)} /></label>
-                            <button type="submit" disabled={saving} aria-label="Сохранить объём"><CheckIcon /></button><button type="button" onClick={() => setEditingConstructionEntryId(null)} aria-label="Отменить изменение"><CloseIcon /></button>
+                            <button type="submit" disabled={saving} aria-label="Сохранить объём"><CheckIcon /></button><button type="button" onClick={() => { setEditingConstructionEntryId(null); playUISFX("cancel"); }} aria-label="Отменить изменение"><CloseIcon /></button>
                           </form> : <>
                             <div className="construction-entry-data"><time>{formatTimestamp(entry.happenedAt)}</time><span>+{formatNumber(entry.amount, precision)} {unitShort}</span></div>
-                            <div className="construction-entry-actions"><button type="button" onClick={() => { setEditingConstructionEntryId(entry.id); setConstructionEntryAmount(String(entry.amount)); }} aria-label="Изменить запись"><EditIcon /></button><button type="button" onClick={(event) => { event.stopPropagation(); removeConstructionEntry(line, entry); }} aria-label="Удалить запись" disabled={saving}><TrashIcon /></button></div>
+                            <div className="construction-entry-actions"><button type="button" onClick={() => { setEditingConstructionEntryId(entry.id); setConstructionEntryAmount(String(entry.amount)); playUISFX("expand"); }} aria-label="Изменить запись"><EditIcon /></button><button type="button" onClick={(event) => { event.stopPropagation(); removeConstructionEntry(line, entry); }} aria-label="Удалить запись" disabled={saving}><TrashIcon /></button></div>
                           </>}
                         </li>)}</ol> : <p>Записей пока нет. Добавьте первый выполненный объём.</p>}</div>
                       </div>}
                     </article>;
-                  })}</div> : !constructionLineEditorOpen && <div className="construction-empty"><span className="empty-icon"><ConstructionIcon /></span><strong>Линий данных пока нет</strong><span>Создайте линию и укажите проектное количество или протяжённость.</span><button className="quiet-button" type="button" onClick={() => setConstructionLineEditorOpen(true)}><PlusIcon /> Добавить первую линию</button></div>}
+                  })}</div> : !constructionLineEditorOpen && <div className="construction-empty"><span className="empty-icon"><ConstructionIcon /></span><strong>Линий данных пока нет</strong><span>Создайте линию и укажите проектное количество или протяжённость.</span><button className="quiet-button" type="button" onClick={() => { setConstructionLineEditorOpen(true); playUISFX("expand"); }}><PlusIcon /> Добавить первую линию</button></div>}
                 </section>
                 <div className="workspace-footnote"><span>easyPTO <b>·</b> строительство автомобильной дороги</span><span>{databaseStatus ? `Схема базы данных ${databaseStatus.schemaVersion}` : "Локальное хранилище"}</span></div>
               </>
@@ -1478,59 +1558,70 @@ function App() {
                     <p>Укажите пикетаж и параметры каждого выполненного отрезка.</p>
                   </div>
                   <div className="page-heading-actions">
-                    {!asphaltEditorOpen && <button className="compact-button active-action" type="button" onClick={() => { setAsphaltSegmentForm(emptyAsphaltSegmentForm()); setEditingAsphaltSegmentId(null); setAsphaltEditorOpen(true); }} disabled={saving}><PlusIcon /> Добавить отрезок</button>}
+                    <button className="report-button" type="button" onClick={() => { if (canExportAsphaltSnapshot()) { setAsphaltReportOpen(true); playUISFX("expand"); } }} disabled={!canExportAsphaltSnapshot()} title={error ? "Сначала устраните ошибку сохранения" : "Предпросмотр и печать PDF-отчёта"}><DocumentIcon /><span>Отчёт</span></button>
+                    <details className="export-menu" onClick={(event) => { if ((event.target as HTMLElement).closest("button")) event.currentTarget.open = false; }}><summary><ExportIcon /> Экспорт</summary><div><button type="button" onClick={() => void runAsphaltExport("excel")} disabled={!canExportAsphaltSnapshot()}>Excel (.xlsx)</button><button type="button" onClick={() => void runAsphaltExport("word")} disabled={!canExportAsphaltSnapshot()}>Word (.docx)</button></div></details>
+                    {!asphaltEditorOpen && <button className="compact-button active-action" type="button" onClick={() => { setAsphaltSegmentForm(emptyAsphaltSegmentForm()); setEditingAsphaltSegmentId(null); setAsphaltEditorOpen(true); playUISFX("expand"); }} disabled={saving}><PlusIcon /> Добавить отрезок</button>}
                     <button className="quiet-button" type="button" onClick={openHistory}>История и копии</button>
                     <details className="project-actions"><summary aria-label="Действия с объектом">•••</summary><div><button type="button" onClick={renameSelectedProject}>Переименовать объект</button><button type="button" onClick={removeSelectedProject} disabled={projects.length <= 1}>Удалить объект</button></div></details>
                   </div>
                 </div>
 
-                {error && <div className="inline-message error-message" role="alert"><InfoIcon />{error}<button type="button" onClick={() => setError(null)} aria-label="Закрыть сообщение">×</button></div>}
-                {notice && <div className="inline-message success-message" role="status"><CheckIcon />{notice}<button type="button" onClick={() => setNotice(null)} aria-label="Закрыть сообщение">×</button></div>}
+                {error && <div className="inline-message error-message" role="alert"><InfoIcon />{error}<button type="button" onClick={() => { setError(null); playUISFX("uncheck"); }} aria-label="Закрыть сообщение">×</button></div>}
+                {notice && <div className="inline-message success-message" role="status"><CheckIcon />{notice}<button type="button" onClick={() => { setNotice(null); playUISFX("uncheck"); }} aria-label="Закрыть сообщение">×</button></div>}
 
                 <section className="asphalt-overview" aria-label="Прогресс укладки асфальта">
                   <div className="asphalt-overview-top">
                     <div><span className="field-label">МАРШРУТ ОБЪЕКТА</span><strong className="mono">ПК {formatPk(asphaltSnapshot.project.routeStart)} <span aria-hidden="true">→</span> ПК {formatPk(asphaltSnapshot.project.routeEnd)}</strong></div>
                     <div><span className="field-label">ДЛИНА ДОРОГИ</span><strong className="mono">{formatNumber(asphaltSnapshot.routeLengthM / 1000, 3)} <small>км</small></strong></div>
                   </div>
+                  <form className="asphalt-density-setting" onSubmit={(event) => void saveAsphaltDensity(event)}>
+                    <div className="asphalt-density-copy"><label htmlFor="asphalt-density">Плотность асфальта на объекте, т/м<sup>3</sup></label><span>{asphaltDensityInputValid ? "Одна плотность для всех отрезков. Масса = объём × плотность." : "Введите число больше нуля с точностью до трёх знаков."}</span></div>
+                    <input id="asphalt-density" type="text" inputMode="decimal" placeholder="Например, 2,40" value={asphaltDensityInput} onChange={(event) => setAsphaltDensityInput(event.currentTarget.value)} aria-label="Плотность асфальта на объекте, тонн на кубический метр" aria-invalid={!asphaltDensityInputValid} />
+                    <button className="quiet-button" type="submit" disabled={saving || !asphaltDensityChanged || !asphaltDensityInputValid}>{saving ? "Сохранение…" : "Сохранить"}</button>
+                  </form>
                   <div className="asphalt-stats">
                     <div><span>Уложено</span><strong className="mono">{formatNumber(asphaltSnapshot.coveredLengthM, 0)} <small>м</small></strong></div>
                     <div><span>Осталось</span><strong className="mono">{formatNumber(asphaltSnapshot.remainingLengthM, 0)} <small>м</small></strong></div>
                     <div><span>Покрытие</span><strong className="mono">{roundedPercent(asphaltSnapshot.progressPercent)}<small>%</small></strong></div>
-                    <div className="asphalt-total-volume"><span>Уложено асфальта</span><strong className="mono">{formatNumber(asphaltSnapshot.totalVolumeM3, 3)} <small>м³</small></strong></div>
-                  </div>
-                  <div className="asphalt-track-wrap">
-                    <div className="asphalt-track-labels mono"><span>ПК {formatPk(asphaltSnapshot.project.routeStart)}</span><span>ПК {formatPk(asphaltSnapshot.project.routeEnd)}</span></div>
-                    <div className="asphalt-track" role="img" aria-label={`Уложено ${formatNumber(asphaltSnapshot.coveredLengthM, 0)} метров из ${formatNumber(asphaltSnapshot.routeLengthM, 0)} метров`}>
-                      <span className="asphalt-track-centerline" />
-                      {asphaltSnapshot.segments.map((segment, index) => {
-                        const startPercent = ((segment.fromCentiPk - asphaltSnapshot.project.routeStart) / asphaltSnapshot.routeLengthM) * 100;
-                        const widthPercent = ((segment.toCentiPk - segment.fromCentiPk) / asphaltSnapshot.routeLengthM) * 100;
-                        return <i key={segment.id} title={`${formatPk(segment.fromCentiPk)}–${formatPk(segment.toCentiPk)} ПК · ${formatNumber(segment.volumeM3, 3)} м³`} style={{ left: `${startPercent}%`, width: `${widthPercent}%` }}><span>{index + 1}</span></i>;
-                      })}
-                    </div>
-                    <div className="asphalt-track-caption"><span>{asphaltSnapshot.segments.length} {asphaltSnapshot.segments.length % 10 === 1 && asphaltSnapshot.segments.length % 100 !== 11 ? "отрезок" : asphaltSnapshot.segments.length % 10 >= 2 && asphaltSnapshot.segments.length % 10 <= 4 && (asphaltSnapshot.segments.length % 100 < 12 || asphaltSnapshot.segments.length % 100 > 14) ? "отрезка" : "отрезков"}</span><span>{formatNumber(asphaltSnapshot.progressPercent, 1)}% длины дороги</span></div>
+                    <div className="asphalt-total-area"><span>Площадь покрытия</span><strong className="mono">{formatNumber(asphaltAreaM2, 3)} <small>м<sup>2</sup></small></strong></div>
+                    <div className="asphalt-total-volume"><span>Уложено асфальта</span><strong className="mono">{formatNumber(asphaltSnapshot.totalVolumeM3, 3)} <small>м<sup>3</sup></small></strong></div>
+                    <div className="asphalt-total-mass"><span>Масса</span><strong className="mono">{asphaltSnapshot.totalMassTonnes === null ? "—" : `${formatNumber(asphaltSnapshot.totalMassTonnes, 3)} т`}</strong></div>
                   </div>
                 </section>
+                <AsphaltCoordinateChart routeStart={asphaltSnapshot.project.routeStart} routeEnd={asphaltSnapshot.project.routeEnd} segments={asphaltSnapshot.segments} />
 
                 {asphaltEditorOpen && <form className="asphalt-editor" onSubmit={(event) => void saveAsphaltSegment(event)}>
-                  <div className="form-title"><div><span className="field-label">УЧАСТОК ДОРОГИ</span><h2>{editingAsphaltSegmentId ? "Изменить отрезок" : "Добавить отрезок асфальта"}</h2><p>Пикетаж должен находиться в границах маршрута и не пересекать другие отрезки.</p></div><button className="close-editor" type="button" onClick={() => { setAsphaltEditorOpen(false); setEditingAsphaltSegmentId(null); setAsphaltSegmentForm(emptyAsphaltSegmentForm()); }} aria-label="Закрыть">×</button></div>
+                  <div className="form-title"><div><span className="field-label">УЧАСТОК ДОРОГИ</span><h2>{editingAsphaltSegmentId ? "Изменить отрезок" : "Добавить отрезок асфальта"}</h2><p>Пикетаж должен находиться в границах маршрута и не пересекать другие отрезки.</p></div><button className="close-editor" type="button" onClick={() => { setAsphaltEditorOpen(false); setEditingAsphaltSegmentId(null); setAsphaltSegmentForm(emptyAsphaltSegmentForm()); playUISFX("cancel"); }} aria-label="Закрыть">×</button></div>
                   <div className="asphalt-form-grid">
                     <label>Начало, ПК<input required inputMode="decimal" placeholder="0,00" value={asphaltSegmentForm.fromPk} onChange={(event) => setAsphaltSegmentForm({ ...asphaltSegmentForm, fromPk: event.currentTarget.value })} /></label>
                     <label>Конец, ПК<input required inputMode="decimal" placeholder="1,00" value={asphaltSegmentForm.toPk} onChange={(event) => setAsphaltSegmentForm({ ...asphaltSegmentForm, toPk: event.currentTarget.value })} /></label>
-                    <label>Ширина, м<input required type="text" inputMode="decimal" placeholder="7,00" value={asphaltSegmentForm.widthM} onChange={(event) => setAsphaltSegmentForm({ ...asphaltSegmentForm, widthM: event.currentTarget.value })} /></label>
+                    <div className="asphalt-segment-type-field"><span>Тип участка</span><div className="asphalt-segment-type-options"><label><input type="radio" name="asphalt-segment-type" value="constant" checked={asphaltSegmentForm.segmentType === "constant"} onChange={() => setAsphaltSegmentForm({ ...asphaltSegmentForm, segmentType: "constant" })} /><span>Постоянная ширина</span></label><label><input type="radio" name="asphalt-segment-type" value="transition" checked={asphaltSegmentForm.segmentType === "transition"} onChange={() => setAsphaltSegmentForm({ ...asphaltSegmentForm, segmentType: "transition", endWidthM: asphaltSegmentForm.endWidthM || asphaltSegmentForm.widthM })} /><span>Переход</span></label></div></div>
+                    {asphaltSegmentForm.segmentType === "constant" ? <label>Ширина, м<input required type="text" inputMode="decimal" placeholder="7,00" value={asphaltSegmentForm.widthM} onChange={(event) => setAsphaltSegmentForm({ ...asphaltSegmentForm, widthM: event.currentTarget.value })} /></label> : <>
+                      <label>Ширина в начале, м<input required type="text" inputMode="decimal" placeholder="7,00" value={asphaltSegmentForm.widthM} onChange={(event) => setAsphaltSegmentForm({ ...asphaltSegmentForm, widthM: event.currentTarget.value, endWidthM: asphaltSegmentForm.endWidthM || event.currentTarget.value })} /></label>
+                      <label>Ширина в конце, м<input required type="text" inputMode="decimal" placeholder="8,00" value={asphaltSegmentForm.endWidthM} onChange={(event) => setAsphaltSegmentForm({ ...asphaltSegmentForm, endWidthM: event.currentTarget.value })} /></label>
+                    </>}
                     <label>Толщина, см<input required type="text" inputMode="decimal" placeholder="5,00" value={asphaltSegmentForm.thicknessCm} onChange={(event) => setAsphaltSegmentForm({ ...asphaltSegmentForm, thicknessCm: event.currentTarget.value })} /></label>
+                    {asphaltSegmentForm.segmentType === "transition" && <>
+                      <div className="asphalt-segment-side-field"><span>Сторона изменения</span><div className="asphalt-segment-side-options"><label><input type="radio" name="asphalt-transition-side" value="both" checked={asphaltSegmentForm.transitionSide === "both"} onChange={() => setAsphaltSegmentForm({ ...asphaltSegmentForm, transitionSide: "both" })} /><span>Обе стороны</span></label><label><input type="radio" name="asphalt-transition-side" value="left" checked={asphaltSegmentForm.transitionSide === "left"} onChange={() => setAsphaltSegmentForm({ ...asphaltSegmentForm, transitionSide: "left" })} /><span>Левая сторона</span></label><label><input type="radio" name="asphalt-transition-side" value="right" checked={asphaltSegmentForm.transitionSide === "right"} onChange={() => setAsphaltSegmentForm({ ...asphaltSegmentForm, transitionSide: "right" })} /><span>Правая сторона</span></label></div><small>{asphaltSegmentForm.transitionSide === "left" ? "Движется верхняя кромка; нижняя (правая) остаётся неподвижной." : asphaltSegmentForm.transitionSide === "right" ? "Движется нижняя кромка; верхняя (левая) остаётся неподвижной." : "Обе кромки смещаются симметрично относительно центра сечения."}</small></div>
+                    </>}
+                    <label>Выравнивание начала<select value={asphaltSegmentForm.alignment} onChange={(event) => setAsphaltSegmentForm({ ...asphaltSegmentForm, alignment: event.currentTarget.value as AsphaltAlignment })}><option value="auto">Сохранить геометрию предыдущего</option><option value="axis">По оси дороги</option><option value="top">По верхней кромке (левая сторона)</option><option value="bottom">По нижней кромке (правая сторона)</option></select><small>Авто сохраняет закреплённую кромку смежного одностороннего перехода.</small></label>
                   </div>
-                  <div className="form-footer"><span className="form-hint">Объём считается по фактической длине отрезка × ширина × толщина.</span><div><button className="quiet-button" type="button" onClick={() => { setAsphaltEditorOpen(false); setEditingAsphaltSegmentId(null); setAsphaltSegmentForm(emptyAsphaltSegmentForm()); }}>Отмена</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "Сохранение…" : editingAsphaltSegmentId ? "Сохранить изменения" : "Добавить отрезок"}</button></div></div>
+                  <div className="form-footer"><span className="form-hint">Площадь перехода считается по средней ширине × длина; объём — площадь × толщина.</span><div><button className="quiet-button" type="button" onClick={() => { setAsphaltEditorOpen(false); setEditingAsphaltSegmentId(null); setAsphaltSegmentForm(emptyAsphaltSegmentForm()); playUISFX("cancel"); }}>Отмена</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "Сохранение…" : editingAsphaltSegmentId ? "Сохранить изменения" : "Добавить отрезок"}</button></div></div>
                 </form>}
 
                 <section className="asphalt-segments-panel" aria-labelledby="asphalt-segments-title">
-                  <div className="panel-heading"><div><h2 id="asphalt-segments-title">Участки асфальта</h2><p>Объём каждого отрезка рассчитан по его длине, ширине и толщине.</p></div>{!asphaltEditorOpen && <button className="compact-button active-action" type="button" onClick={() => { setAsphaltSegmentForm(emptyAsphaltSegmentForm()); setEditingAsphaltSegmentId(null); setAsphaltEditorOpen(true); }} disabled={saving}><PlusIcon /> Добавить отрезок</button>}</div>
+                  <div className="panel-heading"><div><h2 id="asphalt-segments-title">Участки асфальта</h2><p>Объём каждого отрезка рассчитан по его длине, ширине и толщине.</p></div>{!asphaltEditorOpen && <button className="compact-button active-action" type="button" onClick={() => { setAsphaltSegmentForm(emptyAsphaltSegmentForm()); setEditingAsphaltSegmentId(null); setAsphaltEditorOpen(true); playUISFX("expand"); }} disabled={saving}><PlusIcon /> Добавить отрезок</button>}</div>
+                  {asphaltJoinErrors.map((joinError) => <div className="asphalt-join-error" role="status" key={joinError}>{joinError}</div>)}
                   {asphaltSnapshot.segments.length ? <div className="asphalt-segment-list">{asphaltSnapshot.segments.map((segment, index) => <article className="asphalt-segment-card" key={segment.id}>
                     <div className="asphalt-segment-index mono">{String(index + 1).padStart(2, "0")}</div>
-                    <div className="asphalt-segment-main"><strong className="mono">ПК {formatPk(segment.fromCentiPk)} <span aria-hidden="true">→</span> {formatPk(segment.toCentiPk)}</strong><span>{formatNumber(segment.toCentiPk - segment.fromCentiPk, 0)} м длина · {formatNumber(segment.widthM, 3)} м ширина · {formatNumber(segment.thicknessCm, 3)} см толщина</span></div>
-                    <div className="asphalt-segment-volume"><span>ОБЪЁМ</span><strong className="mono">{formatNumber(segment.volumeM3, 3)} <small>м³</small></strong></div>
+                    <div className="asphalt-segment-main"><strong className="mono">ПК {formatPk(segment.fromCentiPk)} <span aria-hidden="true">→</span> {formatPk(segment.toCentiPk)}<small>{segment.segmentType === "transition" ? "переход" : "постоянная ширина"}</small></strong><span>{formatNumber(segment.toCentiPk - segment.fromCentiPk, 0)} м длина · {asphaltSegmentWidthLabel(segment, 3)} ширина · {formatNumber(segment.thicknessCm, 3)} см толщина{segment.segmentType === "transition" && segment.transitionSide !== "both" ? ` · ${asphaltTransitionSideLabel(segment.transitionSide)}` : ""}</span></div>
+                    <div className="asphalt-segment-measures">
+                      <div className="asphalt-segment-volume"><span>ПЛОЩАДЬ</span><strong className="mono">{formatNumber(asphaltSegmentAreaM2(segment), 3)} <small>м<sup>2</sup></small></strong></div>
+                      <div className="asphalt-segment-volume"><span>ОБЪЁМ</span><strong className="mono">{formatNumber(segment.volumeM3, 3)} <small>м<sup>3</sup></small></strong></div>
+                      <div className="asphalt-segment-volume"><span>МАССА</span><strong className="mono">{asphaltSnapshot.densityTM3 === null ? "—" : `${formatNumber(segment.volumeM3 * asphaltSnapshot.densityTM3, 3)} т`}</strong></div>
+                    </div>
                     <div className="asphalt-segment-actions"><button className="construction-edit-button" type="button" onClick={() => editAsphaltSegment(segment)} aria-label={`Изменить отрезок ${index + 1}`} disabled={saving}><EditIcon /></button><button className="construction-delete-button" type="button" onClick={() => void removeAsphaltSegment(segment)} aria-label={`Удалить отрезок ${index + 1}`} disabled={saving}><TrashIcon /></button></div>
-                  </article>)}</div> : !asphaltEditorOpen && <div className="asphalt-empty"><span className="empty-icon"><AsphaltIcon /></span><strong>Асфальтовых отрезков пока нет</strong><span>Добавьте первый участок, указав его пикетаж, ширину и толщину.</span><button className="quiet-button" type="button" onClick={() => { setAsphaltSegmentForm(emptyAsphaltSegmentForm()); setEditingAsphaltSegmentId(null); setAsphaltEditorOpen(true); }}><PlusIcon /> Добавить отрезок</button></div>}
+                  </article>)}</div> : !asphaltEditorOpen && <div className="asphalt-empty"><span className="empty-icon"><AsphaltIcon /></span><strong>Асфальтовых отрезков пока нет</strong><span>Добавьте первый участок, указав его пикетаж, ширину и толщину.</span><button className="quiet-button" type="button" onClick={() => { setAsphaltSegmentForm(emptyAsphaltSegmentForm()); setEditingAsphaltSegmentId(null); setAsphaltEditorOpen(true); playUISFX("expand"); }}><PlusIcon /> Добавить отрезок</button></div>}
                 </section>
                 <div className="workspace-footnote"><span>easyPTO <b>·</b> укладка асфальтового покрытия</span><span>{databaseStatus ? `Схема базы данных ${databaseStatus.schemaVersion}` : "Локальное хранилище"}</span></div>
               </>
@@ -1544,8 +1635,8 @@ function App() {
                 <div className="page-heading-actions"><button className="report-button" type="button" onClick={openReportPreview} disabled={!snapshot || saving || Boolean(error)} title={error ? "Сначала устраните ошибку сохранения" : "Предпросмотр и печать PDF-отчёта"}><DocumentIcon /><span>Отчёт</span></button><details className="export-menu" onClick={(event) => { if ((event.target as HTMLElement).closest("button")) event.currentTarget.open = false; }}><summary><ExportIcon /> Экспорт</summary><div><button type="button" onClick={() => runExport("excel")} disabled={!canExportCurrentSnapshot()}>Excel (.xlsx)</button><button type="button" onClick={() => runExport("word")} disabled={!canExportCurrentSnapshot()}>Word (.docx)</button></div></details><button className="quiet-button" type="button" onClick={openHistory}>История и копии</button><details className="project-actions"><summary aria-label="Действия с объектом">•••</summary><div><button type="button" onClick={renameSelectedProject}>Переименовать объект</button><button type="button" onClick={removeSelectedProject} disabled={projects.length <= 1}>Удалить объект</button></div></details></div>
               </div>
 
-              {error && <div className="inline-message error-message" role="alert"><InfoIcon />{error}<button type="button" onClick={() => setError(null)} aria-label="Закрыть сообщение">×</button></div>}
-              {notice && <div className="inline-message success-message" role="status"><CheckIcon />{notice}<button type="button" onClick={() => setNotice(null)} aria-label="Закрыть сообщение">×</button></div>}
+              {error && <div className="inline-message error-message" role="alert"><InfoIcon />{error}<button type="button" onClick={() => { setError(null); playUISFX("uncheck"); }} aria-label="Закрыть сообщение">×</button></div>}
+              {notice && <div className="inline-message success-message" role="status"><CheckIcon />{notice}<button type="button" onClick={() => { setNotice(null); playUISFX("uncheck"); }} aria-label="Закрыть сообщение">×</button></div>}
 
               <section className="route-card" aria-label="Паспорт трассы">
                 <div className="route-title"><span className="route-icon"><RouteIcon /></span><div><h2>Паспорт трассы</h2><span>{snapshot.project.name}</span></div></div>
@@ -1563,13 +1654,13 @@ function App() {
               </section>
 
               <section className="layers-panel" aria-labelledby="layers-title">
-                <div className="panel-heading"><div><h2 id="layers-title">Выполнение по пикетажу</h2><p>Факт, план и доступный фронт на общей шкале трассы</p></div><div className="layer-actions">{layerOrderEditing ? <><button className="quiet-button" type="button" onClick={cancelLayerOrderEdit} disabled={saving}>Отмена</button><button className="compact-button active-action" type="button" onClick={saveLayerOrder} disabled={saving || !layerOrderChanged}>{saving ? "Сохранение…" : "Сохранить порядок"}</button></> : <><button className="quiet-button" type="button" onClick={beginLayerOrderEdit} disabled={saving}>Порядок слоёв</button><button className="compact-button active-action" type="button" onClick={beginCreateLayer} disabled={saving}><PlusIcon /> Добавить слой</button></>}</div></div>
+                <div className="panel-heading"><div><h2 id="layers-title">Выполнение по пикетажу</h2><p>Факт, план и доступный фронт на общей шкале трассы</p></div><div className="layer-actions">{layerOrderEditing ? <><button className="quiet-button" type="button" onClick={() => { cancelLayerOrderEdit(); playUISFX("cancel"); }} disabled={saving}>Отмена</button><button className="compact-button active-action" type="button" onClick={saveLayerOrder} disabled={saving || !layerOrderChanged}>{saving ? "Сохранение…" : "Сохранить порядок"}</button></> : <><button className="quiet-button" type="button" onClick={() => { beginLayerOrderEdit(); playUISFX("long-press"); }} disabled={saving}>Порядок слоёв</button><button className="compact-button active-action" type="button" onClick={beginCreateLayer} disabled={saving}><PlusIcon /> Добавить слой</button></>}</div></div>
                 {!layerOrderEditing && <div className="table-toolbar">
-                  <label className="search-box"><SearchIcon /><input aria-label="Найти пикет" type="text" inputMode="decimal" placeholder={`Найти ПК, ${formatPk(snapshot.project.routeStart)}`} value={search} onChange={(event) => setSearch(event.currentTarget.value)} onFocus={() => setSearchFocused(true)} onBlur={() => setSearchFocused(false)} />{search && <button className="clear-search" type="button" onClick={() => setSearch("")} aria-label="Очистить поиск">×</button>}</label>
+                  <label className="search-box"><SearchIcon /><input aria-label="Найти пикет" type="text" inputMode="decimal" placeholder={`Найти ПК, ${formatPk(snapshot.project.routeStart)}`} value={search} onChange={(event) => setSearch(event.currentTarget.value)} onFocus={() => setSearchFocused(true)} onBlur={() => setSearchFocused(false)} />{search && <button className="clear-search" type="button" onClick={() => { setSearch(""); playUISFX("cancel"); }} aria-label="Очистить поиск">×</button>}</label>
                   <div className="filter-group" role="group" aria-label="Фильтр слоёв">
-                    <button className={filter === "all" ? "filter-button selected" : "filter-button"} onClick={() => setFilter("all")} type="button">Все <span>{snapshot.layers.length}</span></button>
-                    <button className={filter === "unfinished" ? "filter-button selected" : "filter-button"} onClick={() => setFilter("unfinished")} type="button">Незавершённые</button>
-                    <button className={filter === "behind" ? "filter-button selected" : "filter-button"} onClick={() => setFilter("behind")} type="button">Ниже плана <span>{snapshot.summary.layersBehindPlan}</span></button>
+                    <button className={filter === "all" ? "filter-button selected" : "filter-button"} onClick={() => { setFilter("all"); playUISFX("toggle-on"); }} type="button">Все <span>{snapshot.layers.length}</span></button>
+                    <button className={filter === "unfinished" ? "filter-button selected" : "filter-button"} onClick={() => { setFilter("unfinished"); playUISFX("toggle-on"); }} type="button">Незавершённые</button>
+                    <button className={filter === "behind" ? "filter-button selected" : "filter-button"} onClick={() => { setFilter("behind"); playUISFX("toggle-on"); }} type="button">Ниже плана <span>{snapshot.summary.layersBehindPlan}</span></button>
                   </div>
                   <span className="table-result-count">{visibleLayers.length} из {snapshot.layers.length}</span>
                 </div>}
@@ -1583,7 +1674,7 @@ function App() {
                     return <li className="layer-order-row" key={layer.id} style={{ "--layer-color": layer.color } as CSSProperties}>
                       <span className="layer-order-index mono">{String(index + 1).padStart(2, "0")}</span><span className="layer-swatch" /><strong>{layer.name}</strong>
                       <span className="layer-order-base">База: {baseLayer?.name ?? "Вся рабочая область"}</span>
-                      <span className="layer-order-controls"><button type="button" onClick={() => moveLayerInOrder(index, -1)} disabled={index === 0} aria-label={`Переместить слой «${layer.name}» выше`} title="Выше">↑</button><button type="button" onClick={() => moveLayerInOrder(index, 1)} disabled={index === layerOrderDraft.length - 1} aria-label={`Переместить слой «${layer.name}» ниже`} title="Ниже">↓</button></span>
+                      <span className="layer-order-controls"><button type="button" onClick={() => { moveLayerInOrder(index, -1); playUISFX("press"); }} disabled={index === 0} aria-label={`Переместить слой «${layer.name}» выше`} title="Выше">↑</button><button type="button" onClick={() => { moveLayerInOrder(index, 1); playUISFX("press"); }} disabled={index === layerOrderDraft.length - 1} aria-label={`Переместить слой «${layer.name}» ниже`} title="Ниже">↓</button></span>
                     </li>;
                   })}</ol>
                 </div> : <div className="table-scroll">
@@ -1645,31 +1736,31 @@ function App() {
                     })}
                   </div>
                 </div>}
-                <div className="custom-area-heading"><div><h3>Пользовательские области</h3><span>{snapshot.workAreas.filter((area) => area.kind === "custom").length} именованных диапазонов</span></div>{!workAreaEditorOpen && <button className="compact-button active-action" type="button" onClick={() => { setWorkAreaForm({ name: "", fromPk: formatPk(snapshot.project.routeStart), toPk: formatPk(snapshot.project.routeEnd), layerIds: snapshot.layers.map((layer) => layer.id) }); setWorkAreaEditorOpen(true); }}>Добавить область</button>}</div>
+                <div className="custom-area-heading"><div><h3>Пользовательские области</h3><span>{snapshot.workAreas.filter((area) => area.kind === "custom").length} именованных диапазонов</span></div>{!workAreaEditorOpen && <button className="compact-button active-action" type="button" onClick={() => { setWorkAreaForm({ name: "", fromPk: formatPk(snapshot.project.routeStart), toPk: formatPk(snapshot.project.routeEnd), layerIds: snapshot.layers.map((layer) => layer.id) }); setWorkAreaEditorOpen(true); playUISFX("expand"); }}>Добавить область</button>}</div>
                 {workAreaEditorOpen && <form className="work-area-editor custom-area-editor" onSubmit={saveWorkArea}>
-                  <div className="form-title"><div><h3>Новая рабочая область</h3><p>Назовите диапазон и отметьте слои, которым он доступен.</p></div><button className="close-editor" type="button" onClick={() => setWorkAreaEditorOpen(false)} aria-label="Закрыть форму области">×</button></div>
+                  <div className="form-title"><div><h3>Новая рабочая область</h3><p>Назовите диапазон и отметьте слои, которым он доступен.</p></div><button className="close-editor" type="button" onClick={() => { setWorkAreaEditorOpen(false); playUISFX("cancel"); }} aria-label="Закрыть форму области">×</button></div>
                   <div className="custom-area-inputs"><label>Название<input required value={workAreaForm.name} onChange={(event) => setWorkAreaForm({ ...workAreaForm, name: event.currentTarget.value })} placeholder="Например, съезд 1" /></label><label>Начало, ПК<input required inputMode="decimal" value={workAreaForm.fromPk} onChange={(event) => setWorkAreaForm({ ...workAreaForm, fromPk: event.currentTarget.value })} /></label><label>Конец, ПК<input required inputMode="decimal" value={workAreaForm.toPk} onChange={(event) => setWorkAreaForm({ ...workAreaForm, toPk: event.currentTarget.value })} /></label></div>
                   <fieldset className="choice-fieldset"><legend>Применяется к слоям</legend><div>{snapshot.layers.map((layer) => <label key={layer.id}><input type="checkbox" checked={workAreaForm.layerIds.includes(layer.id)} onChange={(event) => setWorkAreaForm({ ...workAreaForm, layerIds: event.currentTarget.checked ? [...workAreaForm.layerIds, layer.id] : workAreaForm.layerIds.filter((id) => id !== layer.id) })} /><span>{layer.name}</span></label>)}</div></fieldset>
-                  <div className="form-footer"><span className="form-hint">Границы и применимость можно удалить и создать заново.</span><div><button className="quiet-button" type="button" onClick={() => setWorkAreaEditorOpen(false)}>Отмена</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "Сохранение…" : "Создать область"}</button></div></div>
+                  <div className="form-footer"><span className="form-hint">Границы и применимость можно удалить и создать заново.</span><div><button className="quiet-button" type="button" onClick={() => { setWorkAreaEditorOpen(false); playUISFX("cancel"); }}>Отмена</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "Сохранение…" : "Создать область"}</button></div></div>
                 </form>}
                 {!!snapshot.workAreas.filter((area) => area.kind === "custom").length && <div className="custom-area-list">{snapshot.workAreas.filter((area) => area.kind === "custom").map((area) => <article className="custom-area-row" key={area.id}><span className="custom-area-icon">⌖</span><div><strong>{area.name}</strong><span className="mono">{area.intervals.map((interval) => `${formatPk(interval.fromCentiPk)}–${formatPk(interval.toCentiPk)} ПК`).join(", ")}</span></div><span className="exclusion-scope">{snapshot.layers.filter((layer) => layer.workAreaIds.includes(area.id)).length} слоёв</span><button type="button" onClick={() => removeWorkArea(area)}>Удалить</button></article>)}</div>}
                 {bridgeSettingsOpen && <div className="work-area-editor">
-                  <div className="form-title"><div><h3>Настройка моста</h3><p>Мост — отдельная область проекта. Сегменты не копируются, а показатели пересчитываются из записей слоёв.</p></div><button className="close-editor" type="button" onClick={() => { setBridgeSettingsOpen(false); setBridgePreview(null); }} aria-label="Закрыть настройку моста">×</button></div>
+                  <div className="form-title"><div><h3>Настройка моста</h3><p>Мост — отдельная область проекта. Сегменты не копируются, а показатели пересчитываются из записей слоёв.</p></div><button className="close-editor" type="button" onClick={() => { setBridgeSettingsOpen(false); setBridgePreview(null); playUISFX("cancel"); }} aria-label="Закрыть настройку моста">×</button></div>
                   <label className="toggle-field"><input type="checkbox" checked={bridgeForm.enabled} onChange={(event) => { setBridgeForm({ ...bridgeForm, enabled: event.currentTarget.checked }); setBridgePreview(null); }} /><span><strong>Использовать мост в этом проекте</strong><small>При отключении настройки и мостовые отрезки сохраняются, но не участвуют в расчётах.</small></span></label>
                   {bridgeForm.enabled && <>
                     <div className="bridge-inputs"><label>Начало, ПК<input required inputMode="decimal" value={bridgeForm.fromPk} onChange={(event) => { setBridgeForm({ ...bridgeForm, fromPk: event.currentTarget.value }); setBridgePreview(null); }} /></label><label>Конец, ПК<input required inputMode="decimal" value={bridgeForm.toPk} onChange={(event) => { setBridgeForm({ ...bridgeForm, toPk: event.currentTarget.value }); setBridgePreview(null); }} /></label></div>
                     <fieldset className="choice-fieldset"><legend>Мост относится к слоям</legend><div>{snapshot.layers.map((layer) => <label key={layer.id}><input type="checkbox" checked={bridgeForm.layerIds.includes(layer.id)} onChange={(event) => setBridgeForm({ ...bridgeForm, layerIds: event.currentTarget.checked ? [...bridgeForm.layerIds, layer.id] : bridgeForm.layerIds.filter((id) => id !== layer.id) })} /><span>{layer.name}</span></label>)}</div></fieldset>
                   </>}
                   {bridgePreview && <div className="preview-impact" role="status"><strong>Предварительный пересчёт</strong><span>Объект: {roundedPercent(snapshot.summary.progressPercent)}% → {roundedPercent(bridgePreview.summary.progressPercent)}%</span><span>Учтено: {formatKm(snapshot.summary.coveredLengthCentiPk)} → {formatKm(bridgePreview.summary.coveredLengthCentiPk)}</span><span>Осталось: {formatKm(snapshot.summary.remainingLengthCentiPk)} → {formatKm(bridgePreview.summary.remainingLengthCentiPk)}</span><span>Мост: {roundedPercent(bridgeImpactNow.percent)}% ({formatKm(bridgeImpactNow.covered)} / {formatKm(bridgeImpactNow.total)}) → {roundedPercent(bridgeImpactNext.percent)}% ({formatKm(bridgeImpactNext.covered)} / {formatKm(bridgeImpactNext.total)})</span></div>}
-                  <div className="form-footer"><span className="form-hint">Предварительный просмотр не сохраняет изменения.</span><div><button className="quiet-button" type="button" onClick={previewBridge} disabled={saving}>{saving ? "Расчёт…" : "Предпросмотр"}</button><button className="quiet-button" type="button" onClick={() => { setBridgeSettingsOpen(false); setBridgePreview(null); }}>Отмена</button><button className="primary-button" type="button" onClick={saveBridge} disabled={saving}>{saving ? "Сохранение…" : "Применить"}</button></div></div>
+                  <div className="form-footer"><span className="form-hint">Предварительный просмотр не сохраняет изменения.</span><div><button className="quiet-button" type="button" onClick={previewBridge} disabled={saving}>{saving ? "Расчёт…" : "Предпросмотр"}</button><button className="quiet-button" type="button" onClick={() => { setBridgeSettingsOpen(false); setBridgePreview(null); playUISFX("cancel"); }}>Отмена</button><button className="primary-button" type="button" onClick={saveBridge} disabled={saving}>{saving ? "Сохранение…" : "Применить"}</button></div></div>
                 </div>}
                 <div className="exclusion-heading"><div><h3>Исключённые диапазоны</h3><span>{snapshot.exclusions.length} настроек · каждый диапазон хранит причину и область применения</span></div>{!exclusionEditorOpen && <button className="compact-button active-action" type="button" onClick={beginCreateExclusion}>Добавить исключение</button>}</div>
                 {exclusionEditorOpen && <form className="work-area-editor exclusion-editor" onSubmit={saveExclusion}>
-                  <div className="form-title"><div><h3>{exclusionForm.id ? "Изменить исключение" : "Новое исключение"}</h3><p>Диапазон исключается только из выбранных слоёв и областей.</p></div><button className="close-editor" type="button" onClick={() => setExclusionEditorOpen(false)} aria-label="Закрыть редактор исключения">×</button></div>
+                  <div className="form-title"><div><h3>{exclusionForm.id ? "Изменить исключение" : "Новое исключение"}</h3><p>Диапазон исключается только из выбранных слоёв и областей.</p></div><button className="close-editor" type="button" onClick={() => { setExclusionEditorOpen(false); playUISFX("cancel"); }} aria-label="Закрыть редактор исключения">×</button></div>
                   <div className="exclusion-inputs"><label>Название<input required value={exclusionForm.name} onChange={(event) => setExclusionForm({ ...exclusionForm, name: event.currentTarget.value })} placeholder="Например, водопропускная труба" /></label><label>От, ПК<input required inputMode="decimal" value={exclusionForm.fromPk} onChange={(event) => setExclusionForm({ ...exclusionForm, fromPk: event.currentTarget.value })} /></label><label>До, ПК<input required inputMode="decimal" value={exclusionForm.toPk} onChange={(event) => setExclusionForm({ ...exclusionForm, toPk: event.currentTarget.value })} /></label><label className="reason-field">Причина<textarea required rows={2} value={exclusionForm.reason} onChange={(event) => setExclusionForm({ ...exclusionForm, reason: event.currentTarget.value })} /></label></div>
                   <fieldset className="choice-fieldset"><legend>Области</legend><div>{snapshot.workAreas.filter((area) => area.kind !== "bridge" || snapshot.bridgeEnabled).map((area) => <label key={area.id}><input type="checkbox" checked={exclusionForm.workAreaIds.includes(area.id)} onChange={(event) => setExclusionForm({ ...exclusionForm, workAreaIds: event.currentTarget.checked ? [...exclusionForm.workAreaIds, area.id] : exclusionForm.workAreaIds.filter((id) => id !== area.id) })} /><span>{area.name}</span></label>)}</div></fieldset>
                   <fieldset className="choice-fieldset"><legend>Слои</legend><div>{snapshot.layers.map((layer) => <label key={layer.id}><input type="checkbox" checked={exclusionForm.layerIds.includes(layer.id)} onChange={(event) => setExclusionForm({ ...exclusionForm, layerIds: event.currentTarget.checked ? [...exclusionForm.layerIds, layer.id] : exclusionForm.layerIds.filter((id) => id !== layer.id) })} /><span>{layer.name}</span></label>)}</div></fieldset>
-                  <div className="form-footer"><span className="form-hint">Длина диапазона вычисляется автоматически.</span><div><button className="quiet-button" type="button" onClick={() => setExclusionEditorOpen(false)}>Отмена</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "Сохранение…" : "Сохранить исключение"}</button></div></div>
+                  <div className="form-footer"><span className="form-hint">Длина диапазона вычисляется автоматически.</span><div><button className="quiet-button" type="button" onClick={() => { setExclusionEditorOpen(false); playUISFX("cancel"); }}>Отмена</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "Сохранение…" : "Сохранить исключение"}</button></div></div>
                 </form>}
                 {!!snapshot.exclusions.length && <div className="exclusion-list">{snapshot.exclusions.map((exclusion) => <article className="exclusion-row" key={exclusion.id}><span className="exclusion-icon" aria-hidden="true">−</span><div><strong>{exclusion.name}</strong><span className="mono">{exclusion.intervals.map((interval) => `${formatPk(interval.fromCentiPk)}–${formatPk(interval.toCentiPk)} ПК`).join(", ")}</span><small>{exclusion.reason}</small></div><span className="exclusion-scope">{exclusion.appliesToLayerIds.length} слоёв · {exclusion.workAreaIds.length} областей</span><div className="exclusion-actions"><button type="button" onClick={() => beginEditExclusion(exclusion)}>Изменить</button><button type="button" onClick={() => removeExclusion(exclusion)}>Удалить</button></div></article>)}</div>}
               </section>
@@ -1725,36 +1816,39 @@ function App() {
           "Откройте линию и добавляйте фактически выполненный объём. Приложение суммирует записи, пересчитывает проценты и сохраняет дату каждой записи.",
           "Общий и построчный прогресс обновляются автоматически. Укажите адрес рядом с названием объекта, затем откройте «Отчёт»: его можно распечатать в PDF, с фотографией или без неё."
         ][constructionGuideStep]}</p>
-        <div className="construction-guide-footer"><button className="quiet-button" type="button" onClick={closeConstructionGuide}>Закрыть обучение</button><div>{constructionGuideStep > 0 && <button className="quiet-button" type="button" onClick={() => setConstructionGuideStep((step) => step - 1)}>Назад</button>}<button className="primary-button" type="button" onClick={() => constructionGuideStep < 2 ? setConstructionGuideStep((step) => step + 1) : closeConstructionGuide()}>{constructionGuideStep < 2 ? "Дальше" : "Начать работу"}</button></div></div>
+        <div className="construction-guide-footer"><button className="quiet-button" type="button" onClick={() => { closeConstructionGuide(); playUISFX("press"); }}>Закрыть обучение</button><div>{constructionGuideStep > 0 && <button className="quiet-button" type="button" onClick={() => { setConstructionGuideStep((step) => step - 1); playUISFX("press"); }}>Назад</button>}<button className="primary-button" type="button" onClick={() => { if (constructionGuideStep < 2) setConstructionGuideStep((step) => step + 1); else closeConstructionGuide(); playUISFX("press"); }}>{constructionGuideStep < 2 ? "Дальше" : "Начать работу"}</button></div></div>
       </section></div>}
       {historyDialogOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setHistoryDialogOpen(false); }}><section className="history-dialog" role="dialog" aria-modal="true" aria-labelledby="history-dialog-title">
         <div className="dialog-heading"><div><span className="field-label">СОХРАННОСТЬ ДАННЫХ</span><h2 id="history-dialog-title">История и резервные копии</h2><p>Изменения записываются в локальную базу после проверки каждой операции.</p></div><button className="close-editor" type="button" onClick={() => setHistoryDialogOpen(false)} aria-label="Закрыть историю">×</button></div>
-        {error && <div className="inline-message error-message" role="alert"><InfoIcon />{error}<button type="button" onClick={() => setError(null)} aria-label="Закрыть сообщение">×</button></div>}
+        {error && <div className="inline-message error-message" role="alert"><InfoIcon />{error}<button type="button" onClick={() => { setError(null); playUISFX("uncheck"); }} aria-label="Закрыть сообщение">×</button></div>}
         <div className="backup-actions"><div><strong>Резервная копия всей базы</strong><span>Содержит все объекты на этом компьютере.</span></div><button className="primary-button" type="button" onClick={createManualBackup} disabled={saving}>{saving ? "Создание…" : "Создать копию"}</button></div>
         <div className="history-columns"><section><h3>Последние действия · {snapshot?.project.name}</h3>{snapshot?.journal.length ? <ol className="journal-list">{snapshot.journal.map((item) => <li key={item.id}><span className="journal-dot" /><div><strong>{item.summary}</strong><time>{formatTimestamp(item.happenedAt)}</time></div></li>)}</ol> : <p className="history-empty">Пока нет записей журнала.</p>}</section><section><h3>Резервные копии · {backups.length}</h3>{backups.length ? <div className="backup-list">{backups.map((backup) => <article className="backup-row" key={backup.fileName}><div><strong>{formatTimestamp(backup.createdAt)}</strong><span>{backup.source}</span><small>{backup.projectNames.join(", ") || "Нет объектов"}</small>{backup.diagnostic && <small className="backup-diagnostic">Копию нельзя восстановить: {backup.diagnostic}</small>}</div><button className="quiet-button" type="button" onClick={() => restoreBackup(backup)} disabled={saving || Boolean(backup.diagnostic)}>Восстановить</button></article>)}</div> : <p className="history-empty">Резервных копий пока нет. Создайте первую копию кнопкой выше.</p>}</section></div>
         <p className="restore-note">Восстановление заменяет всю базу. Перед заменой создаётся страховочная копия. Это действие не является покомандной отменой.</p>
       </section></div>}
-      {constructionReportSetupOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConstructionReportSetupOpen(false); }}><section className="project-dialog construction-photo-dialog" role="dialog" aria-modal="true" aria-labelledby="construction-photo-title">
-        <div className="dialog-heading"><div><span className="field-label">ОФОРМЛЕНИЕ ОТЧЁТА</span><h2 id="construction-photo-title">Прикрепить фото?</h2><p>Можно добавить фотографию объекта в отчёт или продолжить без неё.</p></div><button className="close-editor" type="button" onClick={() => setConstructionReportSetupOpen(false)} aria-label="Закрыть">×</button></div>
-        <input ref={constructionReportPhotoInput} className="visually-hidden" type="file" accept="image/*" aria-label="Выбрать фотографию объекта" onChange={(event) => { const file = event.currentTarget.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { if (typeof reader.result === "string") { setConstructionReportPhoto(reader.result); setConstructionReportSetupOpen(false); setConstructionReportOpen(true); } }; reader.readAsDataURL(file); event.currentTarget.value = ""; }} />
-        <div className="construction-photo-actions"><button className="quiet-button" type="button" onClick={() => { setConstructionReportPhoto(null); setConstructionReportSetupOpen(false); setConstructionReportOpen(true); }}>Продолжить без фото</button><button className="primary-button" type="button" onClick={() => constructionReportPhotoInput.current?.click()}>Выбрать фото на компьютере</button></div>
-      </section></div>}
       {constructionReportOpen && constructionSnapshot && <div className="report-backdrop"><section className="report-shell construction-report-shell" role="dialog" aria-modal="true" aria-labelledby="construction-report-title">
-        <div className="report-toolbar"><button className="quiet-button" type="button" onClick={() => setConstructionReportOpen(false)}>Назад</button><div><strong>Отчёт о выполнении работ</strong><span>Для сохранения выберите «Microsoft Print to PDF»</span></div><button className="primary-button" type="button" onClick={() => window.print()}>Печать / PDF</button></div>
-        <article className={`print-report construction-print-report${constructionReportPhoto ? " has-report-photo" : ""}`}>
+        <div className="report-toolbar"><button className="quiet-button" type="button" onClick={() => { setConstructionReportOpen(false); playUISFX("double-click"); }}>Назад</button><div><strong>Отчёт о выполнении работ</strong><span>Для сохранения выберите «Microsoft Print to PDF»</span></div><button className="primary-button" type="button" onClick={() => { window.print(); playUISFX("double-click"); }}>Печать / PDF</button></div>
+        <article className="print-report construction-print-report">
           <header className="construction-report-header"><img className="construction-brand-logo" src={easyPtoMark} alt="Логотип" /><div className="construction-report-meta"><span>Дата формирования: {new Intl.DateTimeFormat("ru-RU").format(new Date())}</span></div></header>
           <h1 id="construction-report-title">Отчёт о выполнении работ</h1><p className="construction-report-subtitle">Проект строительства автомобильной дороги</p>
-          <section className={`construction-report-overview${constructionReportPhoto ? " with-photo" : ""}`}><div className="construction-report-object"><div><span>Объект:</span><strong>{constructionSnapshot.project.name}</strong></div><div><span>Адрес:</span><strong>{constructionSnapshot.project.address || "—"}</strong></div><div><span>Период отчёта:</span><strong>с {new Intl.DateTimeFormat("ru-RU").format(new Date(`${constructionReportStartDate}T00:00:00`))} по {new Intl.DateTimeFormat("ru-RU").format(new Date())}</strong></div></div>{constructionReportPhoto && <img className="construction-report-photo" src={constructionReportPhoto} alt="Фото объекта строительства" />}</section>
-          <section className="construction-report-progress"><h2>Общий прогресс по объекту</h2><div className="construction-report-progress-body"><strong>{roundedPercent(constructionSnapshot.progressPercent)}<small>%</small></strong><div className="construction-report-progress-track"><i style={{ width: `${Math.min(100, Math.max(0, constructionSnapshot.progressPercent))}%` }} /></div><span>{constructionSnapshot.lines.length} линии данных</span></div></section>
-          <div className="construction-report-charts"><section className="construction-report-card"><h2>Выполнение по линиям данных</h2><div className="construction-donut-layout"><div className="construction-donut"><svg viewBox="0 0 120 120" role="img" aria-label={`Выполнено ${roundedPercent(constructionSnapshot.progressPercent)} процентов`}><circle className="construction-donut-remaining" cx="60" cy="60" r="45" /><circle className="construction-donut-completed" cx="60" cy="60" r="45" strokeDasharray={`${(2 * Math.PI * 45 * Math.min(100, Math.max(0, constructionSnapshot.progressPercent))) / 100} ${2 * Math.PI * 45}`} /></svg><div><strong>{roundedPercent(constructionSnapshot.progressPercent)}%</strong><span>общий<br />прогресс</span></div></div><div className="construction-donut-legend"><span><i />Выполнено <strong>{roundedPercent(constructionSnapshot.progressPercent)}%</strong></span><span><i />Осталось <strong>{roundedPercent(Math.max(0, 100 - constructionSnapshot.progressPercent))}%</strong></span></div></div></section></div>
-          <section className="construction-report-card construction-report-lines"><h2>Линии данных (объёмы работ)</h2><table className="report-layer-table construction-report-table"><thead><tr><th>№</th><th>Наименование</th><th>Ед. изм.</th><th>Объём (план)</th><th>Выполнено</th><th>Осталось</th><th>Прогресс</th></tr></thead><tbody>{constructionSnapshot.lines.map((line, index) => { const { short, precision } = unitMeta(line.unit); const remainingAmount = Math.max(0, line.plannedAmount - line.completedAmount); return <tr key={line.id}><td>{String(index + 1).padStart(2, "0")}</td><td>{line.name}</td><td>{short}</td><td>{formatNumber(line.plannedAmount, precision)}</td><td>{formatNumber(line.completedAmount, precision)}</td><td>{formatNumber(remainingAmount, precision)} {short}</td><td><strong>{roundedPercent(line.progressPercent)}%</strong><div className="report-track construction-report-track"><i style={{ width: `${Math.min(100, Math.max(0, line.progressPercent))}%` }} /></div></td></tr>; })}{!constructionSnapshot.lines.length && <tr><td colSpan={7}>Линий данных пока нет.</td></tr>}<tr className="construction-report-total"><td colSpan={2}>Итого по объекту</td><td>—</td><td>—</td><td>—</td><td>—</td><td><strong>{roundedPercent(constructionSnapshot.progressPercent)}%</strong><div className="report-track construction-report-track"><i style={{ width: `${Math.min(100, Math.max(0, constructionSnapshot.progressPercent))}%` }} /></div></td></tr></tbody></table></section>
-          <footer className="construction-report-footer"><span>Страница 1 из 1</span></footer>
+          <section className="construction-report-overview"><div className="construction-report-object"><div><span>Объект</span><strong>{constructionSnapshot.project.name}</strong></div><div><span>Адрес</span><strong>{constructionSnapshot.project.address || "—"}</strong></div><div><span>Период отчёта</span><strong>с {new Intl.DateTimeFormat("ru-RU").format(new Date(`${constructionReportStartDate}T00:00:00`))} по {new Intl.DateTimeFormat("ru-RU").format(new Date())}</strong></div></div></section>
+          <section className="construction-report-progress" aria-label="Общий прогресс по объекту"><div className="construction-report-progress-body"><strong>{roundedPercent(constructionSnapshot.progressPercent)}%</strong><div className="construction-report-progress-copy"><span>Общий прогресс</span><div className="construction-report-progress-track"><i style={{ width: `${Math.min(100, Math.max(0, constructionSnapshot.progressPercent))}%` }} /></div></div><span>{constructionSnapshot.lines.length} линий данных</span></div></section>
+          <section className="construction-report-lines"><h2>Линии данных · объёмы работ</h2><table className="report-layer-table construction-report-table"><thead><tr><th>№</th><th>Наименование</th><th>Ед. изм.</th><th>План</th><th>Выполнено</th><th>Осталось</th><th>Прогресс</th></tr></thead><tbody>{constructionSnapshot.lines.map((line, index) => { const { short, precision } = unitMeta(line.unit); const remainingAmount = Math.max(0, line.plannedAmount - line.completedAmount); return <tr key={line.id}><td>{String(index + 1).padStart(2, "0")}</td><td>{line.name}</td><td>{short}</td><td>{formatNumber(line.plannedAmount, precision)}</td><td>{formatNumber(line.completedAmount, precision)}</td><td>{formatNumber(remainingAmount, precision)} {short}</td><td><strong>{roundedPercent(line.progressPercent)}%</strong><div className="report-track construction-report-track"><i style={{ width: `${Math.min(100, Math.max(0, line.progressPercent))}%` }} /></div></td></tr>; })}{!constructionSnapshot.lines.length && <tr><td colSpan={7}>Линий данных пока нет.</td></tr>}</tbody></table></section>
+        </article>
+      </section></div>}
+      {asphaltReportOpen && asphaltSnapshot && <div className="report-backdrop"><section className="report-shell asphalt-report-shell" role="dialog" aria-modal="true" aria-labelledby="asphalt-report-title">
+        <div className="report-toolbar"><button className="quiet-button" type="button" onClick={() => setAsphaltReportOpen(false)}>Назад</button><div><strong>Отчёт по укладке асфальта</strong><span>Для сохранения выберите «Microsoft Print to PDF» в системном окне</span></div><button className="primary-button" type="button" onClick={() => window.print()}>Печать / PDF</button></div>
+        <article className="print-report asphalt-print-report">
+          <header className="report-header"><div><span className="report-kicker">easyPTO · УКЛАДКА ДОРОЖНОГО ПОКРЫТИЯ</span><h1 id="asphalt-report-title">Уложенное асфальтовое покрытие</h1><h2>{asphaltSnapshot.project.name}</h2></div><div className="report-meta"><span>Маршрут: ПК {formatPk(asphaltSnapshot.project.routeStart)} — {formatPk(asphaltSnapshot.project.routeEnd)}</span><span>Длина дороги: {formatNumber(asphaltSnapshot.routeLengthM, 0)} м</span><span>Плотность: {asphaltSnapshot.densityTM3 === null ? "не задана" : `${formatNumber(asphaltSnapshot.densityTM3, 3)} т/м³`}</span><span>Сформирован: {new Intl.DateTimeFormat("ru-RU", { dateStyle: "long" }).format(new Date())}</span></div></header>
+          <section className="report-summary asphalt-report-summary"><div><span>УЛОЖЕНО</span><strong>{formatNumber(asphaltSnapshot.coveredLengthM, 0)} м</strong><small>протяжённость участков</small></div><div><span>ОСТАЛОСЬ</span><strong>{formatNumber(asphaltSnapshot.remainingLengthM, 0)} м</strong><small>до конца дороги</small></div><div><span>ПОКРЫТИЕ</span><strong>{roundedPercent(asphaltSnapshot.progressPercent)}%</strong><small>от общей длины</small></div><div><span>ПЛОЩАДЬ ПОКРЫТИЯ</span><strong>{formatNumber(asphaltAreaM2, 3)} м<sup>2</sup></strong><small>{asphaltSnapshot.segments.length} отрезков</small></div><div><span>ОБЪЁМ АСФАЛЬТА</span><strong>{formatNumber(asphaltSnapshot.totalVolumeM3, 3)} м<sup>3</sup></strong><small>{asphaltSnapshot.segments.length} отрезков</small></div><div><span>МАССА</span><strong>{asphaltSnapshot.totalMassTonnes === null ? "—" : `${formatNumber(asphaltSnapshot.totalMassTonnes, 3)} т`}</strong><small>по плотности объекта</small></div></section>
+          <section className="report-section asphalt-report-overview"><h2>Участки на маршруте</h2><div className="asphalt-report-route"><div className="asphalt-report-route-labels mono"><span>ПК {formatPk(asphaltSnapshot.project.routeStart)}</span><span>ПК {formatPk(asphaltSnapshot.project.routeEnd)}</span></div><div className="asphalt-report-track">{asphaltSnapshot.segments.map((segment, index) => <i key={segment.id} title={`ПК ${formatPk(segment.fromCentiPk)}–${formatPk(segment.toCentiPk)}`} style={{ left: `${((segment.fromCentiPk - asphaltSnapshot.project.routeStart) / asphaltSnapshot.routeLengthM) * 100}%`, width: `${((segment.toCentiPk - segment.fromCentiPk) / asphaltSnapshot.routeLengthM) * 100}%` }}><span>{index + 1}</span></i>)}</div></div></section>
+          <section className="report-section asphalt-report-segments"><h2>Параметры отрезков</h2><table className="report-segment-table"><thead><tr><th>№</th><th>От, ПК</th><th>До, ПК</th><th>Длина, м</th><th>Ширина в начале, м</th><th>Ширина в конце, м</th><th>Тип / сторона</th><th>Толщина, см</th><th>Площадь, м<sup>2</sup></th><th>Объём, м<sup>3</sup></th><th>Масса, т</th></tr></thead><tbody>{asphaltSnapshot.segments.map((segment, index) => <tr key={segment.id}><td>{String(index + 1).padStart(2, "0")}</td><td className="mono">{formatPk(segment.fromCentiPk)}</td><td className="mono">{formatPk(segment.toCentiPk)}</td><td>{formatNumber(segment.toCentiPk - segment.fromCentiPk, 0)}</td><td>{formatNumber(segment.widthM, 3)}</td><td>{formatNumber(segment.endWidthM, 3)}</td><td>{segment.segmentType === "transition" ? `Переход · ${asphaltTransitionSideLabel(segment.transitionSide)}` : "Постоянная ширина"}</td><td>{formatNumber(segment.thicknessCm, 3)}</td><td><strong>{formatNumber(asphaltSegmentAreaM2(segment), 3)}</strong></td><td><strong>{formatNumber(segment.volumeM3, 3)}</strong></td><td><strong>{asphaltSnapshot.densityTM3 === null ? "—" : formatNumber(segment.volumeM3 * asphaltSnapshot.densityTM3, 3)}</strong></td></tr>)}{!asphaltSnapshot.segments.length && <tr><td colSpan={11}>Асфальтовых отрезков пока нет.</td></tr>}</tbody></table></section>
+          <footer className="report-footer"><span>Сформировано приложением easyPTO</span><span>Уложено {formatNumber(asphaltSnapshot.totalVolumeM3, 3)} м<sup>3</sup> · масса {asphaltSnapshot.totalMassTonnes === null ? "—" : `${formatNumber(asphaltSnapshot.totalMassTonnes, 3)} т`}</span></footer>
         </article>
       </section></div>}
       {constructionDeleteTarget && <div className="modal-backdrop construction-delete-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setConstructionDeleteTarget(null); }}><section className="project-dialog construction-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="construction-delete-title" aria-describedby="construction-delete-description">
-        <div className="dialog-heading"><div><span className="field-label">УДАЛЕНИЕ ДАННЫХ</span><h2 id="construction-delete-title">Подтвердите удаление</h2><p id="construction-delete-description">{getDeleteDescription(constructionDeleteTarget)}</p></div><button className="close-editor" type="button" onClick={() => setConstructionDeleteTarget(null)} disabled={saving} aria-label="Отмена">×</button></div>
+        <div className="dialog-heading"><div><span className="field-label">УДАЛЕНИЕ ДАННЫХ</span><h2 id="construction-delete-title">Подтвердите удаление</h2><p id="construction-delete-description">{getDeleteDescription(constructionDeleteTarget)}</p></div><button className="close-editor" type="button" onClick={() => { setConstructionDeleteTarget(null); playUISFX("cancel"); }} disabled={saving} aria-label="Отмена">×</button></div>
         {error && <div className="inline-message error-message" role="alert"><InfoIcon />{error}</div>}
-        <div className="dialog-footer"><button className="quiet-button" type="button" onClick={() => { setConstructionDeleteTarget(null); setError(null); }} disabled={saving}>Отмена</button><button className="danger-button" type="button" onClick={() => void confirmConstructionDelete()} disabled={saving}>{saving ? "Удаление…" : "Удалить"}</button></div>
+        <div className="dialog-footer"><button className="quiet-button" type="button" onClick={() => { setConstructionDeleteTarget(null); setError(null); playUISFX("cancel"); }} disabled={saving}>Отмена</button><button className="danger-button" type="button" onClick={() => void confirmConstructionDelete()} disabled={saving}>{saving ? "Удаление…" : "Удалить"}</button></div>
       </section></div>}
       {reportDialogOpen && snapshot && <div className="report-backdrop"><section className="report-shell" role="dialog" aria-modal="true" aria-labelledby="report-title">
         <div className="report-toolbar"><button className="quiet-button" type="button" onClick={() => setReportDialogOpen(false)}>Назад</button><div><strong>Предпросмотр отчёта</strong><span>Для файла выберите «Microsoft Print to PDF» в системном окне</span></div><button className="primary-button" type="button" onClick={() => window.print()}>Печать / PDF</button></div>
