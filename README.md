@@ -2,6 +2,8 @@
 
 Desktop application for working with road pavement layer projects. The frontend is built with React and TypeScript; application data and calculations are handled by the Rust backend. SQLite files are stored in the operating system's application data directory.
 
+For the product overview, modules, calculations, reports, settings, and feature boundaries, see [docs/product-description.md](docs/product-description.md).
+
 ## Local development
 
 Requirements: Node.js 24+, Rust stable with the `x86_64-pc-windows-msvc` target, Microsoft C++ Build Tools, and WebView2 Runtime.
