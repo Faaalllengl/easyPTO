@@ -2495,11 +2495,11 @@ fn merge(mut intervals: Vec<(i64, i64)>) -> Vec<Interval> {
     intervals.sort_unstable_by_key(|(from, to)| (*from, *to));
     let mut merged: Vec<(i64, i64)> = Vec::with_capacity(intervals.len());
     for (from, to) in intervals {
-        if let Some(last) = merged.last_mut() {
-            if from <= last.1 {
-                last.1 = last.1.max(to);
-                continue;
-            }
+        if let Some(last) = merged.last_mut()
+            && from <= last.1
+        {
+            last.1 = last.1.max(to);
+            continue;
         }
         merged.push((from, to));
     }
