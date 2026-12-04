@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="140 330 1260 360" width="1260" height="360" xmlns:c2pa="http://c2pa.org/manifest">
+  <title>easyPTO</title>
+  <!-- Bottom layer (light gray) -->
+  <path d="M207,572 L322,636 Q332,641 342,636 L478,558 L495,568 Q498,574 493,578 L347,663 Q330,670 313,662 L192,594 Q186,589 192,584 Z" fill="#b0b3b8"/>
+  <!-- Middle layer (dark) -->
+  <path d="M207,515 L322,578 Q332,583 342,578 L478,503 L500,516 Q502,522 497,526 L347,612 Q330,620 313,612 L187,540 Q180,535 187,530 Z" fill="#3a3b40"/>
+  <!-- Top layer (red) -->
+  <path d="M178,458 L335,368 Q352,358 368,368 L503,447 Q515,455 508,468 L347,558 Q330,568 312,556 L178,478 Q168,470 178,458 Z" fill="#cc0a0a"/>
+  <!-- Hard hat -->
+  <path d="M262,488 Q262,482 270,477 L283,467 C283,425 318,398 357,399 C392,400 416,430 419,462 L424,466 Q424,473 418,475 Q400,490 365,498 L347,509 Q335,516 318,520 Q295,517 270,497 Q262,492 262,488 Z" fill="#ffffff"/>
+  <path d="M305,467 C308,435 322,413 340,402" fill="none" stroke="#cc0a0a" stroke-width="5" stroke-linecap="round"/>
+  <path d="M340,477 C344,440 366,414 394,418" fill="none" stroke="#cc0a0a" stroke-width="5" stroke-linecap="round"/>
+  <!-- Festive snow cap (remove this group to get the original logo) -->
+  <!-- Santa hat replacing the snow cap -->
+  <g id="santa-hat">
+    <!-- Red hat body -->
+    <path d="M286,440
+             C289,419 308,399 331,389
+             C354,379 379,384 397,402
+             C408,413 415,426 420,433
+             C425,428 432,422 439,425
+             C447,429 448,439 442,445
+             C435,452 425,449 419,442
+             C410,450 399,448 390,443
+             C379,450 368,447 358,443
+             C346,450 334,446 324,442
+             C312,449 299,445 291,443
+             Q286,443 286,440 Z"
+          fill="#a80707"/>
+    <path d="M309,417 C328,397 353,390 375,398"
+          fill="none" stroke="#e34a4a" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+    <!-- White fluffy brim -->
+    <path d="M285,438
+             C295,433 303,438 310,434
+             C319,430 325,438 334,434
+             C343,430 350,438 359,434
+             C368,430 376,438 385,434
+             C394,430 402,438 410,434
+             Q417,432 422,437
+             C421,445 414,451 405,448
+             C397,452 389,449 382,446
+             C373,451 364,448 357,445
+             C347,450 338,447 331,444
+             C321,449 312,446 305,443
+             C296,447 288,444 285,438 Z"
+          fill="#f4f9ff"/>
+    <path d="M288,438
+             C297,434 303,440 311,436
+             C320,432 326,440 335,436
+             C344,432 351,440 360,436
+             C369,432 377,440 386,436
+             C395,432 403,440 412,436"
+          fill="none" stroke="#c3d6ea" stroke-width="2" stroke-linecap="round"/>
+    <!-- Pom-pom -->
+    <circle cx="439" cy="435" r="8.5" fill="#f4f9ff"/>
+    <circle cx="435" cy="431" r="3" fill="#ffffff"/>
+  </g>
+  <!-- Divider -->
+  <rect x="562" y="412" width="4" height="187" rx="2" fill="#b0b3b8"/>
+  <!-- Wordmark -->
+  <g font-family="Poppins, Montserrat, 'Helvetica Neue', Arial, sans-serif" font-weight="600">
+    <text x="618" y="558" font-size="190" fill="#1c1d21" textLength="405" lengthAdjust="spacingAndGlyphs">easy</text>
+    <text x="1032" y="558" font-size="178" fill="#cc0a0a" textLength="340" lengthAdjust="spacingAndGlyphs">PTO</text>
+  </g>
+</svg>

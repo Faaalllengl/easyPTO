@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "test:snow": "node --test tests/snowSeason.test.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },

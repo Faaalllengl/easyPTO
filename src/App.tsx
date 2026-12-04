@@ -5,6 +5,8 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import easyPtoLogo from "./assets/easypto-logo.svg";
 import easyPtoLogoDark from "./assets/easypto-logo-dark.svg";
+import easyPtoLogoFestive from "./assets/easypto-logo-santa-hat.svg";
+import easyPtoLogoFestiveDark from "./assets/easypto-logo-santa-hat-dark.svg";
 import easyPtoMark from "./assets/easypto-mark.svg";
 import "./App.css";
 import { exportAsphaltExcel, exportAsphaltWord, exportConstructionExcel, exportConstructionWord, exportExcel, exportWord, type AsphaltReportSnapshot, type ReportSnapshot } from "./report";
@@ -12,6 +14,15 @@ import { ChatModule } from "./Chat";
 import { initializeUISFX, isUISFXEnabled, playUISFX, setUISFXEnabled, type CueName } from "./sfx";
 import { AsphaltCoordinateChart } from "./AsphaltCoordinateChart";
 import { asphaltSegmentAreaM2, asphaltSegmentWidthLabel, asphaltTransitionSideLabel, type AsphaltAlignment, type AsphaltSegmentType, type AsphaltTransitionSide } from "./asphaltModel";
+import { SnowCanvas } from "./SnowCanvas";
+import { isFestiveSeasonActive, selectBrandLogoVariant, type BrandLogoVariant, type FestivePreference } from "./snowSeason";
+
+const brandLogos: Record<BrandLogoVariant, string> = {
+  light: easyPtoLogo,
+  dark: easyPtoLogoDark,
+  "festive-light": easyPtoLogoFestive,
+  "festive-dark": easyPtoLogoFestiveDark,
+};
 
 type DatabaseStatus = { schemaVersion: number; currentSchemaVersion: number };
 type ProjectListItem = {
@@ -105,6 +116,14 @@ const getSavedTheme = (): "light" | "dark" => {
     return localStorage.getItem("easypto.theme") === "dark" ? "dark" : "light";
   } catch {
     return "light";
+  }
+};
+const getFestivePreference = (): FestivePreference => {
+  try {
+    const saved = localStorage.getItem("easypto.festive");
+    return saved === "enabled" || saved === "disabled" ? saved : "auto";
+  } catch {
+    return "auto";
   }
 };
 type ConstructionDeleteTarget =
@@ -251,6 +270,9 @@ function App() {
   }, [activeModule]);
   const [startupModule, setStartupModule] = useState<"layers" | "construction">(getStartupModule);
   const [theme, setTheme] = useState<"light" | "dark">(getSavedTheme);
+  const [festivePreference, setFestivePreference] = useState<FestivePreference>(getFestivePreference);
+  const [localDate, setLocalDate] = useState(() => new Date());
+  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [applicationVersion, setApplicationVersion] = useState("—");
   const [constructionLoading, setConstructionLoading] = useState(false);
   const [constructionLoadAttempt, setConstructionLoadAttempt] = useState(0);
@@ -512,6 +534,35 @@ function App() {
       // The selected theme remains active for this session.
     }
   }, [theme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("easypto.festive", festivePreference);
+    } catch {
+      // Keep the preference active for this session when browser storage is unavailable.
+    }
+  }, [festivePreference]);
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReducedMotion(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    const update = () => setLocalDate(new Date());
+    const timer = window.setInterval(update, 60_000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
+
+  const festiveEnabled = isFestiveSeasonActive(festivePreference, localDate);
+  const festiveSnowActive = festiveEnabled && !reducedMotion;
+  const brandLogoSrc = brandLogos[selectBrandLogoVariant(festivePreference, localDate, theme)];
 
   const selectModule = (module: ActiveModule) => {
     if (module !== activeModule) playUISFX("expand");
@@ -1399,11 +1450,11 @@ function App() {
   const asphaltDensityChanged = asphaltDensityInputValid && asphaltDensityValue !== (asphaltSnapshot?.densityTM3 ?? null);
 
   return (
-    <div className={`application${activeModule === "chat" ? " chat-active" : ""}`}>
+    <div className={`application${activeModule === "chat" ? " chat-active" : ""}${festiveEnabled ? " festive" : ""}`}>
       <a className="skip-link" href="#main-content">Перейти к содержимому</a>
       <header className="topbar">
         <a className="brand" href="#workspace" aria-label="easyPTO — рабочая область">
-          <img className="brand-logo" src={theme === "dark" ? easyPtoLogoDark : easyPtoLogo} alt="" />
+          <img className="brand-logo" src={brandLogoSrc} alt="" />
         </a>
         <div className="topbar-divider" />
         <label className="object-context">
@@ -1436,7 +1487,10 @@ function App() {
           <button className={`nav-item${activeModule === "chat" ? " active" : ""}`} type="button" aria-current={activeModule === "chat" ? "page" : undefined} onClick={() => selectModule("chat")} title="Чат"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 11.6a7.9 7.9 0 0 1-8.1 7.8 8.5 8.5 0 0 1-3.3-.7L4 20l1.2-4.1a7.5 7.5 0 0 1-1.1-4.1A7.9 7.9 0 0 1 12.2 4a7.9 7.9 0 0 1 8 7.6Z" /><path d="M8 11.8h8M8 14.8h5" /></svg><span>Чат</span>{chatUnread > 0 && <span className="nav-count chat-nav-count">{chatUnread > 99 ? "99+" : chatUnread}</span>}</button>
           <div className="sidebar-caption settings-caption">ПРИЛОЖЕНИЕ</div>
           <button className={`nav-item settings-nav-item${activeModule === "settings" ? " active" : ""}`} type="button" aria-current={activeModule === "settings" ? "page" : undefined} onClick={() => selectModule("settings")} title="Настройки"><SettingsIcon /><span>Настройки</span></button>
-          <div className="sidebar-bottom"><span className="local-indicator" /><span>Проекты локально</span></div>
+          <div className="sidebar-festive-space" aria-hidden="true">
+            {festiveSnowActive && <SnowCanvas active={festiveSnowActive} />}
+            {festiveEnabled && <svg className="sidebar-snowdrift" viewBox="0 0 200 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 7 Q12 5 24 6 T48 6 Q61 2 74 5 T99 6 Q113 3 126 6 T151 5 Q164 2 177 5 T200 6 L200 10 L0 10 Z" /></svg>}
+          </div>
         </aside>
 
         <main className="main-content" id="main-content" tabIndex={-1}>
@@ -1447,6 +1501,7 @@ function App() {
             <section className="settings-section" aria-labelledby="settings-appearance-title">
               <div className="settings-section-heading"><h2 id="settings-appearance-title">Внешний вид</h2><p>Настройте оформление интерфейса приложения.</p></div>
               <label className="settings-row"><span><strong>Тема интерфейса</strong><small>Выбранная тема сохранится для следующих запусков.</small></span><select value={theme} onChange={(event) => { setTheme(event.currentTarget.value as "light" | "dark"); playUISFX("reaction"); }}><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
+              <label className="settings-row"><span><strong>Праздничное оформление</strong><small>Сдержанный снег в свободной части боковой панели.</small></span><select aria-label="Праздничное оформление" value={festivePreference} onChange={(event) => { setFestivePreference(event.currentTarget.value as FestivePreference); playUISFX("select"); }}><option value="auto">Авто (декабрь-январь)</option><option value="enabled">Включено</option><option value="disabled">Выключено</option></select></label>
             </section>
             <section className="settings-section" aria-labelledby="settings-sound-title">
               <div className="settings-section-heading"><h2 id="settings-sound-title">Звуки интерфейса</h2><p>Короткие звуковые сигналы в спокойной палитре Zen.</p></div>
@@ -1468,7 +1523,7 @@ function App() {
               <div className="settings-row"><span><strong>Обновления</strong><small>Проверяйте обновления вручную или дождитесь автоматической проверки при запуске.</small></span><div className="update-check-action"><button className="quiet-button" type="button" onClick={() => void checkForUpdates()} disabled={checkingForUpdates || installingUpdate}>Проверить обновления</button><span className={`update-check-status${checkingForUpdates ? " is-checking" : ""}${updateCheckMessage?.isError ? " is-error" : ""}`} aria-live="polite" aria-atomic="true">{checkingForUpdates ? <><i className="update-spinner" aria-hidden="true" />Проверяем…</> : updateCheckMessage?.text}</span></div></div>
             </section>
           </> : loading && !snapshot ? <LoadingState /> : !snapshot ? (
-            <EmptyProjectState error={error} onCreate={() => { setProjectDialogOpen(true); playUISFX("expand"); }} />
+            <EmptyProjectState error={error} festiveSnow={festiveSnowActive} onCreate={() => { setProjectDialogOpen(true); playUISFX("expand"); }} />
           ) : (
             activeModule === "construction" ? (
               constructionLoading ? <LoadingState /> : !constructionSnapshot ? <>
@@ -1882,8 +1937,11 @@ function LayerRow({ layer, project, searchPosition, selected, onSelect }: { laye
   </button>;
 }
 
-function EmptyProjectState({ error, onCreate }: { error: string | null; onCreate: () => void }) {
-  return <section className="empty-project-state"><span className="empty-project-icon"><RoadIcon /></span><span className="field-label">РАБОЧЕЕ МЕСТО</span><h1>{error ? "Локальная база пока недоступна" : "Создайте первый объект"}</h1><p>{error ? error : "Укажите название и границы трассы. easyPTO создаст начальные дорожные слои для дальнейшей настройки."}</p><button className="primary-button" type="button" onClick={onCreate}><PlusIcon /> Создать объект</button></section>;
+function EmptyProjectState({ error, festiveSnow, onCreate }: { error: string | null; festiveSnow: boolean; onCreate: () => void }) {
+  return <div className="empty-project-stage">
+    {festiveSnow && <SnowCanvas active={festiveSnow} density="sparse" className="empty-state-snow" />}
+    <section className="empty-project-state"><span className="empty-project-icon"><RoadIcon /></span><span className="field-label">РАБОЧЕЕ МЕСТО</span><h1>{error ? "Локальная база пока недоступна" : "Создайте первый объект"}</h1><p>{error ? error : "Укажите название и границы трассы. easyPTO создаст начальные дорожные слои для дальнейшей настройки."}</p><button className="primary-button" type="button" onClick={onCreate}><PlusIcon /> Создать объект</button></section>
+  </div>;
 }
 
 function LoadingState() { return <div className="loading-state" role="status"><span className="loading-indicator" /><span>Загрузка объекта…</span></div>; }
